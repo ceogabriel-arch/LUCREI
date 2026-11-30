@@ -132,7 +132,7 @@ async function applyAppleTransaction(
   }
 
   if (planChanged && user.pushToken) {
-    sendPushNotification(user.pushToken, 'Pagamento confirmado! 🎉', `Você agora está no plano ${plan.name}.`).catch((err) =>
+    sendPushNotification(user.pushToken, 'Assinatura confirmada! 🎉', `Você agora está no plano ${plan.name}.`).catch((err) =>
       app.log.error(err)
     );
   }

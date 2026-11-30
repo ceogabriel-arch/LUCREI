@@ -24,6 +24,7 @@ import { ShopTaxRateField } from '@/components/shop-tax-rate-field';
 import { marketplaceLabel } from '@/lib/marketplace';
 import { API_URL, disconnectShop, getDailyGoalSuggestion, type AuthUser, type Shop } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
+import { APPLE_FREE_TRIAL_LABEL } from '@/lib/apple-iap';
 import { useAuth } from '@/lib/auth';
 import { fullscreenOverlayStyle, useIsDesktopWeb, useModalPresentation, webCapWidth } from '@/lib/responsive';
 import { useSelectedShop } from '@/lib/selected-shop';
@@ -49,15 +50,30 @@ const FAQ_ITEMS: { question: string; answer: string }[] = [
     question: 'Posso conectar mais de uma loja Shopee?',
     answer: 'Sim. Em Início, toque em "Conectar outra loja" e escolha entre suas lojas pelo seletor no topo da tela.',
   },
-  {
-    question: 'Como funciona o teste grátis de 15 dias?',
-    answer:
-      'O plano Start inclui 15 dias grátis, um por loja Shopee. Depois do período de teste (ou se você já usou o teste com essa loja antes), a cobrança mensal começa a valer.',
-  },
-  {
-    question: 'Como cancelo minha assinatura?',
-    answer: 'Em Configurações, na seção do seu plano, toque em "Cancelar plano". Você mantém acesso até o fim do período já pago.',
-  },
+  // No iOS o teste grátis é a oferta introdutória da App Store (14 dias, só
+  // no Start mensal, uma vez por Apple ID) e o cancelamento é pelo Ajustes -
+  // o texto do teste próprio do Lucrei (15 dias, por loja) no iOS foi parte
+  // da reprovação na App Review (guideline 3.1.2(c)).
+  Platform.OS === 'ios'
+    ? {
+        question: `Como funciona o teste grátis de ${APPLE_FREE_TRIAL_LABEL}?`,
+        answer: `O plano Start mensal inclui ${APPLE_FREE_TRIAL_LABEL} grátis para quem ainda não usou o teste nesse Apple ID. Ao fim do teste, a assinatura mensal é cobrada automaticamente na sua conta Apple, a menos que você cancele pelo menos 24 horas antes.`,
+      }
+    : {
+        question: 'Como funciona o teste grátis de 15 dias?',
+        answer:
+          'O plano Start mensal inclui 15 dias grátis, um por loja. Depois do período de teste (ou se você já usou o teste com essa loja antes), a cobrança mensal começa a valer.',
+      },
+  Platform.OS === 'ios'
+    ? {
+        question: 'Como cancelo minha assinatura?',
+        answer:
+          'Assinaturas feitas pela App Store são canceladas no iPhone, em Ajustes > seu nome > Assinaturas. Você mantém acesso até o fim do período já pago.',
+      }
+    : {
+        question: 'Como cancelo minha assinatura?',
+        answer: 'Em Configurações, na seção do seu plano, toque em "Cancelar plano". Você mantém acesso até o fim do período já pago.',
+      },
 ];
 
 function HelpSection() {

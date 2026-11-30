@@ -8,6 +8,7 @@ import { AppleIapController, type AppleIapHandle } from '@/components/apple-iap-
 import { GlassCard } from '@/components/glass-card';
 import { Screen } from '@/components/screen';
 import {
+  API_URL,
   getCheckoutUrl,
   getPlans,
   getUpgradePreview,
@@ -18,6 +19,7 @@ import {
   type Plan,
 } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
+import { APPLE_FREE_TRIAL_LABEL, type AppleCatalog } from '@/lib/apple-iap';
 import { useAuth } from '@/lib/auth';
 import { formatBRL } from '@/lib/format';
 import { webCapWidth } from '@/lib/responsive';
@@ -86,12 +88,14 @@ function PlanCard({
   upgradeAmount,
   onApplePurchase,
   applePurchasing,
+  appleCatalog,
 }: {
   plan: Plan;
   appliedCoupon: CouponPreview | null;
   upgradeAmount: number | null;
   onApplePurchase: (plan: Plan) => void;
   applePurchasing: boolean;
+  appleCatalog: AppleCatalog | null;
 }) {
   const { state, selectPlan } = useAuth();
   const Colors = useColors();
@@ -115,17 +119,43 @@ function PlanCard({
   // ativos aqui também - só trava quando já é pagamento de verdade
   // (active/past_due) no plano atual, que aí não tem o que fazer.
   const isCurrentAndTrialing = isCurrent && user?.subscriptionStatus === 'trialing';
-  const actionLabel = isCurrentAndTrialing
-    ? 'Pagar agora e sair do teste grátis'
-    : isCurrent
+
+  // No iOS toda assinatura é uma compra da App Store (guideline 3.1.1), e o
+  // único teste grátis que existe ali é a oferta introdutória da Apple -
+  // configurada SÓ no Start mensal, e só pra Apple ID que ainda não usou.
+  // Mencionar o teste próprio do Lucrei (15 dias, sem cobrança da Apple) no
+  // iOS foi o que reprovou o app na App Review (guideline 3.1.2(c)): o app
+  // prometia um teste que as assinaturas da App Store não tinham. Preço
+  // também vem da App Store quando disponível, pra bater com a tela de
+  // compra da Apple.
+  const isIos = Platform.OS === 'ios';
+  const applePrice = isIos ? (appleCatalog?.prices[plan.key] ?? null) : null;
+  const appleFreeTrial = isIos && (appleCatalog?.freeTrialPlanKeys.includes(plan.key) ?? false);
+
+  const actionLabel = isIos
+    ? isCurrent && !isCurrentAndTrialing
       ? 'Plano atual'
-      : user?.plan?.key === plan.key
-        ? 'Reativar plano'
-        : user?.plan
-          ? 'Fazer upgrade'
-          : plan.trialEligible
-            ? 'Testar 15 dias grátis'
-            : 'Assinar agora';
+      : appleFreeTrial
+        ? `Testar ${APPLE_FREE_TRIAL_LABEL} grátis`
+        : isCurrentAndTrialing
+          ? 'Assinar agora'
+          : user?.plan?.key === plan.key
+            ? 'Reativar plano'
+            : user?.plan
+              ? 'Fazer upgrade'
+              : 'Assinar agora'
+    : isCurrentAndTrialing
+      ? 'Pagar agora e sair do teste grátis'
+      : isCurrent
+        ? 'Plano atual'
+        : user?.plan?.key === plan.key
+          ? 'Reativar plano'
+          : user?.plan
+            ? 'Fazer upgrade'
+            : plan.trialEligible
+              ? 'Testar 15 dias grátis'
+              : 'Assinar agora';
+  const periodSuffix = plan.billingPeriod === 'annual' ? '/ano' : '/mês';
 
   async function doSubscribe() {
     const pendingTab = openPendingTab();
@@ -165,11 +195,10 @@ function PlanCard({
   function handlePressSubscribe() {
     // A Apple exige usar o In-App Purchase deles (e fica com 15-30%) pra
     // qualquer compra iniciada de DENTRO do app iOS - abrir o checkout da
-    // HyperCash de lá violaria a regra 3.1.1 deles. Começar o teste grátis
-    // não conta (não gera cobrança nenhuma na hora - só actionLabel
-    // "Testar 15 dias grátis" nunca abre link de pagamento, ver doSubscribe
-    // abaixo), só os fluxos que realmente cobram passam pelo IAP da Apple.
-    if (Platform.OS === 'ios' && actionLabel !== 'Testar 15 dias grátis') {
+    // HyperCash de lá violaria a regra 3.1.1 deles. No iOS TUDO passa pelo
+    // IAP, inclusive o teste grátis (que é a oferta introdutória da Apple,
+    // aplicada pelo próprio StoreKit na compra - ver appleFreeTrial acima).
+    if (isIos) {
       onApplePurchase(plan);
       return;
     }
@@ -278,24 +307,24 @@ function PlanCard({
               - sem isso, reaplicar o mesmo código dava erro "já usado" e a
               tela nunca mostrava que o desconto, na real, já estava valendo. */}
           <View className="mt-2 flex-row flex-wrap items-baseline gap-2">
-            {plan.priceOriginal !== null && (
+            {plan.priceOriginal !== null && !applePrice && (
               <Text className="text-sm text-lucrei-textMuted line-through">{formatBRL(plan.priceOriginal)}</Text>
             )}
             <Text
               className="text-2xl font-bold text-lucrei-text"
               style={effectivePercentOff !== null ? { textDecorationLine: 'line-through', opacity: 0.5 } : undefined}>
-              {formatBRL(plan.priceCurrent!)}
+              {applePrice ? applePrice.display : formatBRL(plan.priceCurrent!)}
             </Text>
             {effectivePercentOff !== null && (
               <Text className="text-2xl font-bold" style={{ color: Colors.gold }}>
                 {formatBRL(Math.round(plan.priceCurrent! * (1 - effectivePercentOff / 100) * 100) / 100)}
               </Text>
             )}
-            <Text className="text-sm text-lucrei-textMuted">{plan.billingPeriod === 'annual' ? '/ano' : '/mês'}</Text>
+            <Text className="text-sm text-lucrei-textMuted">{periodSuffix}</Text>
           </View>
-          {plan.billingPeriod === 'annual' && (
+          {plan.billingPeriod === 'annual' && (!applePrice || applePrice.amount !== null) && (
             <Text className="mt-0.5 text-xs text-lucrei-textMuted">
-              equivale a {formatBRL(plan.priceCurrent! / 12)}/mês
+              equivale a {formatBRL((applePrice?.amount ?? plan.priceCurrent!) / 12)}/mês
             </Text>
           )}
           {effectivePercentOff !== null && (
@@ -318,7 +347,11 @@ function PlanCard({
               Banner com fundo (não só uma linha de texto) pra esse valor
               não passar despercebido junto dos outros detalhes do card -
               pedido ao vivo depois da 1ª versão, pequena e discreta demais. */}
-          {upgradeAmount !== null && (
+          {/* Só fora do iOS: esse valor proporcional é da cobrança do site
+              (HyperCash) - no iOS quem calcula a troca de plano é a própria
+              App Store, e mostrar um valor que a Apple não vai cobrar é
+              exatamente o tipo de preço enganoso que a App Review reprova. */}
+          {!isIos && upgradeAmount !== null && (
             <View
               className="mt-2.5 flex-row items-center gap-2 rounded-xl px-3 py-2.5"
               style={{ backgroundColor: `${Colors.gold}26`, borderWidth: 1, borderColor: Colors.gold }}>
@@ -376,9 +409,18 @@ function PlanCard({
 
       {!isCustomPricing && (
         <Text className="mt-3 text-[11px] leading-4 text-lucrei-textMuted">
-          {plan.billingPeriod === 'annual'
-            ? '*a cobrança se repete todo ano até você cancelar.'
-            : '*a cobrança se repete todo mês até você cancelar.'}
+          {isIos
+            ? // Termos exigidos pela Apple na tela de compra de assinatura
+              // (guideline 3.1.2): duração do teste, preço depois dele,
+              // renovação automática e como cancelar.
+              `${
+                appleFreeTrial
+                  ? `*Grátis por ${APPLE_FREE_TRIAL_LABEL}, depois ${applePrice ? applePrice.display : formatBRL(plan.priceCurrent!)}${periodSuffix}. `
+                  : ''
+              }A assinatura renova automaticamente ${plan.billingPeriod === 'annual' ? 'todo ano' : 'todo mês'} e é cobrada na sua conta Apple, a menos que seja cancelada pelo menos 24 horas antes do fim do período atual. Cancele quando quiser em Ajustes > seu nome > Assinaturas.`
+            : plan.billingPeriod === 'annual'
+              ? '*a cobrança se repete todo ano até você cancelar.'
+              : '*a cobrança se repete todo mês até você cancelar.'}
         </Text>
       )}
 
@@ -423,6 +465,17 @@ export default function PlanosScreen() {
   // cumpre (motivo real da reprovação da App Review: guideline 3.1.2(c)).
   const hasPlan = authState.status === 'authenticated' ? Boolean(authState.user.plan) : false;
   const anyTrialEligiblePlan = !hasPlan && plans.some((p) => p.trialEligible);
+  // Só no iOS: preços e teste grátis como a App Store devolve pro Apple ID
+  // do aparelho (ver AppleIapController). null até carregar.
+  const [appleCatalog, setAppleCatalog] = useState<AppleCatalog | null>(null);
+  const headerText =
+    Platform.OS === 'ios'
+      ? appleCatalog?.freeTrialPlanKeys.includes('start')
+        ? `O plano Start mensal inclui ${APPLE_FREE_TRIAL_LABEL} grátis para testar. Escolha o plano ideal para o volume de vendas da sua loja.`
+        : 'Escolha o plano ideal para o volume de vendas da sua loja.'
+      : anyTrialEligiblePlan
+        ? 'O plano Start mensal inclui 15 dias grátis para testar. Escolha o plano ideal para o volume de vendas da sua loja.'
+        : 'Escolha o plano ideal para o volume de vendas da sua loja.';
   // Valor proporcional do upgrade por plano (key -> R$) - só preenchido pra
   // quem já tem plano pago com ciclo em andamento, calculado uma vez ao
   // carregar a tela (não recalcula a cada render, o valor só muda mesmo com
@@ -528,6 +581,7 @@ export default function PlanosScreen() {
           handleRef={appleIapRef}
           onPurchasingChange={setPurchasingPlanKey}
           onRestoringChange={setRestoringPurchases}
+          onCatalogChange={setAppleCatalog}
         />
       ) : null}
 
@@ -537,11 +591,7 @@ export default function PlanosScreen() {
         </Pressable>
         <Text className="text-2xl font-bold text-lucrei-text">Planos</Text>
       </View>
-      <Text className="mt-2 text-base text-lucrei-textMuted">
-        {anyTrialEligiblePlan
-          ? 'O plano Start inclui 15 dias grátis para testar. Escolha o plano ideal para o volume de vendas da sua loja.'
-          : 'Escolha o plano ideal para o volume de vendas da sua loja.'}
-      </Text>
+      <Text className="mt-2 text-base text-lucrei-textMuted">{headerText}</Text>
       {Platform.OS === 'ios' ? (
         <Pressable onPress={handleRestorePurchases} disabled={restoringPurchases} className="mt-2 flex-row items-center gap-1.5 self-start">
           {restoringPurchases ? (
@@ -571,7 +621,10 @@ export default function PlanosScreen() {
                 <Text
                   className="mt-0.5 text-[11px] font-medium"
                   style={{ color: active ? Colors.onGold : Colors.gold }}>
-                  2 meses grátis
+                  {/* No iOS sem "grátis": a App Review lê qualquer "grátis"
+                      na tela de compra como promessa de teste grátis
+                      (guideline 3.1.2(c)) - o anual não tem teste na App Store. */}
+                  {Platform.OS === 'ios' ? 'economize 2 meses' : '2 meses grátis'}
                 </Text>
               )}
             </Pressable>
@@ -687,8 +740,22 @@ export default function PlanosScreen() {
               upgradeAmount={upgradePreview[plan.key] ?? null}
               onApplePurchase={handleApplePurchase}
               applePurchasing={purchasingPlanKey === plan.key}
+              appleCatalog={appleCatalog}
             />
           ))}
+          {/* Links funcionais pros Termos de Uso e Política de Privacidade
+              na própria tela de compra - exigência da Apple pra apps com
+              assinatura auto-renovável (guideline 3.1.2). */}
+          {Platform.OS === 'ios' ? (
+            <View className="mt-5 flex-row flex-wrap justify-center gap-x-4 gap-y-2">
+              <Pressable onPress={() => Linking.openURL(`${API_URL}/termos`)} hitSlop={6}>
+                <Text className="text-xs font-medium text-lucrei-gold">Termos de uso</Text>
+              </Pressable>
+              <Pressable onPress={() => Linking.openURL(`${API_URL}/privacidade`)} hitSlop={6}>
+                <Text className="text-xs font-medium text-lucrei-gold">Política de privacidade</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </ScrollView>
       )}
     </Screen>
