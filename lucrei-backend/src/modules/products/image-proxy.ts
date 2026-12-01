@@ -8,7 +8,10 @@ import sharp from 'sharp';
 // pro cliente). Só reencaminha hosts de CDN conhecidos dos marketplaces,
 // nunca um proxy aberto pra qualquer URL (risco de SSRF) - se uma imagem real
 // vier de um host fora dessa lista, ajustar aqui.
-const ALLOWED_IMAGE_HOST_SUFFIXES = ['susercontent.com', 'shopeemobile.com', 'mlstatic.com'];
+// shopee.com.br: a Shopee passou a devolver imagens em cf.shopee.com.br (não
+// só susercontent.com) - sem ele, TODA miniatura da Shopee voltava 400 e a
+// tela de Produtos ficava sem nenhuma imagem (reportado ao vivo em 01/12/2026).
+const ALLOWED_IMAGE_HOST_SUFFIXES = ['susercontent.com', 'shopeemobile.com', 'shopee.com.br', 'mlstatic.com'];
 const PROXY_SIZE = 160; // cobre a miniatura de 48dp até ~3.3x de densidade de tela
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1000;
@@ -20,18 +23,36 @@ function isAllowedImageHost(hostname: string): boolean {
   return ALLOWED_IMAGE_HOST_SUFFIXES.some((suffix) => hostname === suffix || hostname.endsWith(`.${suffix}`));
 }
 
+/**
+ * URL de imagem de produto que o proxy aceita buscar, já em https - ou null
+ * se não for de um CDN de marketplace conhecido (nunca um proxy aberto, ver
+ * comentário lá em cima).
+ *
+ * O Mercado Livre devolve "thumbnail" em http:// (ex:
+ * http://http2.mlstatic.com/...) e antes isso era recusado direto, sumindo
+ * com toda miniatura do ML. Os mesmos CDNs respondem em https, então pra
+ * host já permitido a gente só troca o protocolo - qualquer outro protocolo
+ * continua recusado.
+ */
+export function normalizeProductImageUrl(raw: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+  if (!isAllowedImageHost(parsed.hostname)) return null;
+  parsed.protocol = 'https:';
+  return parsed.toString();
+}
+
 export async function productImageProxyRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { url?: string } }>('/products/image-proxy', async (request, reply) => {
-    const { url } = request.query;
-    if (!url) return reply.status(400).send({ message: 'url é obrigatório.' });
+    if (!request.query.url) return reply.status(400).send({ message: 'url é obrigatório.' });
 
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      return reply.status(400).send({ message: 'url inválida.' });
-    }
-    if (parsed.protocol !== 'https:' || !isAllowedImageHost(parsed.hostname)) {
+    const url = normalizeProductImageUrl(request.query.url);
+    if (!url) {
       return reply.status(400).send({ message: 'Host de imagem não permitido.' });
     }
 
