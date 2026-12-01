@@ -77,10 +77,7 @@ function PhoneRequiredDialog() {
               style={{ backgroundColor: `${Colors.gold}1F` }}>
               <Ionicons name="logo-whatsapp" size={22} color={Colors.gold} />
             </View>
-            <Text className="mt-4 font-display text-xl font-bold text-lucrei-text">Informe seu WhatsApp</Text>
-            <Text className="mb-5 mt-1.5 text-sm leading-5 text-lucrei-textMuted">
-              Usamos esse número só para avisos de pagamento e da sua conta.
-            </Text>
+            <Text className="mb-5 mt-4 font-display text-xl font-bold text-lucrei-text">Informe seu WhatsApp</Text>
 
             <TextField
               label="WhatsApp"

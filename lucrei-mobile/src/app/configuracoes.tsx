@@ -465,7 +465,6 @@ function PhoneField() {
         </Button>
       </View>
       {invalid ? <Text className="mt-2 text-xs text-lucrei-danger">{PHONE_INVALID_MESSAGE}</Text> : null}
-      <Text className="mt-3 text-xs text-lucrei-textMuted">Usado só para avisos de pagamento e da sua conta.</Text>
     </View>
   );
 }
