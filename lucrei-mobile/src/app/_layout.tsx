@@ -15,6 +15,7 @@ import AppTabs from '@/components/app-tabs';
 import { AlertHost } from '@/components/alert-host';
 import { DesktopShell } from '@/components/desktop-shell';
 import { LoginScreen } from '@/components/login-screen';
+import { PhoneRequiredGate } from '@/components/phone-required-gate';
 import { SignupScreen } from '@/components/signup-screen';
 import { DarkColors, DarkCssVars, LightCssVars } from '@/constants/theme';
 import { APP_FONTS } from '@/constants/typography';
@@ -121,10 +122,16 @@ function RootNavigator() {
 
   if (state.status === 'authenticated') {
     return (
-      <DesktopShell>
-        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-        <AppTabs />
-      </DesktopShell>
+      <>
+        <DesktopShell>
+          <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+          <AppTabs />
+        </DesktopShell>
+        {/* Por cima de todas as telas logadas, mas antes do AlertHost (que
+            continua aparecendo acima dele). Some sozinho fora da web/Android
+            e pra conta que já tem WhatsApp. */}
+        <PhoneRequiredGate />
+      </>
     );
   }
 

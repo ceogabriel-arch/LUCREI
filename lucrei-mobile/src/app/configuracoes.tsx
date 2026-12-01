@@ -27,6 +27,7 @@ import { API_URL, disconnectShop, getDailyGoalSuggestion, type AuthUser, type Sh
 import { showAlert } from '@/lib/alert';
 import { APPLE_FREE_TRIAL_LABEL } from '@/lib/apple-iap';
 import { useAuth } from '@/lib/auth';
+import { formatPhone, maskPhoneInput, normalizePhone, PHONE_INVALID_MESSAGE, PHONE_PLACEHOLDER, PHONE_REQUIRED } from '@/lib/phone';
 import { fullscreenOverlayStyle, useIsDesktopWeb, useModalPresentation, webCapWidth } from '@/lib/responsive';
 import { useSelectedShop } from '@/lib/selected-shop';
 import { useHideTabBarWhile } from '@/lib/tab-bar-visibility';
@@ -154,7 +155,7 @@ const STATUS_LABEL: Record<AuthUser['subscriptionStatus'], string> = {
   canceled: 'Cancelado',
 };
 
-type MenuKey = 'name' | 'password' | 'shops' | 'dailyGoal' | 'help' | 'deleteAccount' | null;
+type MenuKey = 'name' | 'phone' | 'password' | 'shops' | 'dailyGoal' | 'help' | 'deleteAccount' | null;
 
 function PlanSection({ user }: { user: AuthUser }) {
   const router = useRouter();
@@ -341,11 +342,14 @@ function MenuRow({
   icon,
   label,
   onPress,
+  value,
   last = false,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   onPress: () => void;
+  // Valor atual mostrado à direita (ex: o WhatsApp salvo).
+  value?: string;
   last?: boolean;
 }) {
   const Colors = useColors();
@@ -360,6 +364,11 @@ function MenuRow({
         <Ionicons name={icon} size={17} color={Colors.gold} />
       </View>
       <Text className="flex-1 text-sm font-semibold text-lucrei-text">{label}</Text>
+      {value ? (
+        <Text className="text-sm text-lucrei-textMuted" numberOfLines={1}>
+          {value}
+        </Text>
+      ) : null}
       <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
     </Pressable>
   );
@@ -404,6 +413,59 @@ function NameField() {
       {state.status === 'authenticated' && (
         <Text className="mt-3 text-xs text-lucrei-textMuted">{state.user.email}</Text>
       )}
+    </View>
+  );
+}
+
+// WhatsApp da conta - obrigatório na web/Android (o PhoneRequiredGate já
+// garante que existe), opcional no iOS (ver PHONE_REQUIRED), onde dá pra
+// salvar vazio pra apagar.
+function PhoneField() {
+  const { state, updatePhone } = useAuth();
+  const Colors = useColors();
+  const currentPhone = state.status === 'authenticated' ? state.user.phone : null;
+  const [phone, setPhone] = useState(formatPhone(currentPhone));
+  const [saving, setSaving] = useState(false);
+  const { toast, opacity, show } = useToast();
+
+  const normalized = normalizePhone(phone);
+  const clearing = !PHONE_REQUIRED && phone.trim() === '';
+  const invalid = phone.trim() !== '' && !normalized;
+  const dirty = clearing ? currentPhone !== null : normalized !== null && normalized !== currentPhone;
+
+  async function handleSave() {
+    setSaving(true);
+    const result = await updatePhone(clearing ? null : normalized);
+    setSaving(false);
+    if (result.ok) {
+      show({ title: 'WhatsApp atualizado', message: 'Seu número foi salvo com sucesso.', tone: 'success' });
+    } else {
+      show({ title: 'Não foi possível salvar', message: result.message, tone: 'error' });
+    }
+  }
+
+  return (
+    <View>
+      <ToastBanner toast={toast} opacity={opacity} />
+      <Text className={FIELD_LABEL_CLASS}>{PHONE_REQUIRED ? 'WhatsApp' : 'WhatsApp (opcional)'}</Text>
+      <View className="flex-row items-center gap-2">
+        <TextInput
+          value={phone}
+          onChangeText={(text) => setPhone(maskPhoneInput(text))}
+          placeholder={PHONE_PLACEHOLDER}
+          placeholderTextColor={`${Colors.textMuted}B3`}
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          textContentType="telephoneNumber"
+          className={`flex-1 ${FIELD_INPUT_CLASS}`}
+          style={fieldInputStyle(Colors)}
+        />
+        <Button label="Salvar" fullWidth={false} onPress={handleSave} disabled={!dirty || saving} loading={saving}>
+          <Ionicons name="checkmark" size={20} color={Colors.onGold} />
+        </Button>
+      </View>
+      {invalid ? <Text className="mt-2 text-xs text-lucrei-danger">{PHONE_INVALID_MESSAGE}</Text> : null}
+      <Text className="mt-3 text-xs text-lucrei-textMuted">Usado só para avisos de pagamento e da sua conta.</Text>
     </View>
   );
 }
@@ -813,6 +875,12 @@ export default function ConfiguracoesScreen() {
           <SectionTitle>Conta</SectionTitle>
           <GlassCard className="mt-3">
             <MenuRow icon="person-outline" label="Alterar nome" onPress={() => setOpenMenu('name')} />
+            <MenuRow
+              icon="logo-whatsapp"
+              label="WhatsApp"
+              value={user?.phone ? formatPhone(user.phone) : PHONE_REQUIRED ? undefined : 'Opcional'}
+              onPress={() => setOpenMenu('phone')}
+            />
             <MenuRow icon="lock-closed-outline" label="Alterar senha" onPress={() => setOpenMenu('password')} last />
           </GlassCard>
         </Reveal>
@@ -865,6 +933,10 @@ export default function ConfiguracoesScreen() {
 
       <SettingsModal title="Alterar nome" visible={openMenu === 'name'} onClose={() => setOpenMenu(null)}>
         <NameField />
+      </SettingsModal>
+
+      <SettingsModal title="WhatsApp" visible={openMenu === 'phone'} onClose={() => setOpenMenu(null)}>
+        <PhoneField />
       </SettingsModal>
 
       <SettingsModal title="Alterar senha" visible={openMenu === 'password'} onClose={() => setOpenMenu(null)}>

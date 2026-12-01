@@ -17,6 +17,7 @@ import {
   signup as apiSignup,
   updateDailyGoal as apiUpdateDailyGoal,
   updateName as apiUpdateName,
+  updatePhone as apiUpdatePhone,
   verifyApplePurchase as apiVerifyApplePurchase,
 } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
@@ -43,11 +44,12 @@ type AuthContextValue = {
   login: (email: string, password: string, rememberMe?: boolean) => Promise<AuthResult>;
   loginWithGoogle: (idToken: string) => Promise<AuthResult>;
   loginWithApple: (identityToken: string, fullName?: string) => Promise<AuthResult>;
-  signup: (name: string, email: string, password: string) => Promise<AuthResult>;
+  signup: (name: string, email: string, password: string, phone?: string) => Promise<AuthResult>;
   logout: () => Promise<void>;
   // Tenta de novo restaurar a sessão salva a partir do estado 'offline'.
   retryRestore: () => Promise<void>;
   updateName: (name: string) => Promise<AuthResult>;
+  updatePhone: (phone: string | null) => Promise<AuthResult>;
   updateDailyGoal: (dailyProfitGoal: number | null) => Promise<AuthResult>;
   changePassword: (currentPassword: string | undefined, newPassword: string) => Promise<AuthResult>;
   deleteAccount: (password?: string) => Promise<AuthResult>;
@@ -195,9 +197,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, []);
 
-  const signup = useCallback(async (name: string, email: string, password: string): Promise<AuthResult> => {
+  const signup = useCallback(async (name: string, email: string, password: string, phone?: string): Promise<AuthResult> => {
     try {
-      const { token, user } = await apiSignup(name, email, password);
+      const { token, user } = await apiSignup(name, email, password, phone);
       await setToken(token);
       setState({ status: 'authenticated', token, user });
       return { ok: true };
@@ -232,6 +234,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!token) return { ok: false, message: 'Não autenticado.' };
       try {
         const user = await apiUpdateName(token, name);
+        setState({ status: 'authenticated', token, user });
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, message: err instanceof ApiError ? err.message : 'Algo deu errado.' };
+      }
+    },
+    [token]
+  );
+
+  const updatePhone = useCallback(
+    async (phone: string | null): Promise<AuthResult> => {
+      if (!token) return { ok: false, message: 'Não autenticado.' };
+      try {
+        const user = await apiUpdatePhone(token, phone);
         setState({ status: 'authenticated', token, user });
         return { ok: true };
       } catch (err) {
@@ -368,6 +384,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       logout,
       retryRestore,
       updateName,
+      updatePhone,
       updateDailyGoal,
       changePassword,
       deleteAccount,
@@ -385,6 +402,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       logout,
       retryRestore,
       updateName,
+      updatePhone,
       updateDailyGoal,
       changePassword,
       deleteAccount,

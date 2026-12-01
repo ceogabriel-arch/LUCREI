@@ -18,6 +18,9 @@ export type AuthUser = {
   id: string;
   name: string;
   email: string;
+  // WhatsApp só dígitos com DDI ("5511968575255") - null em conta antiga,
+  // login Google/Apple ou criada no iOS (ver PHONE_REQUIRED em lib/phone.ts).
+  phone: string | null;
   hasPassword: boolean;
   createdAt: string;
   subscriptionStatus: SubscriptionStatus;
@@ -28,6 +31,10 @@ export type AuthUser = {
   // quanto falta.
   subscriptionBlocked: boolean;
   subscriptionGraceDaysLeft: number | null;
+  // Mês pago venceu sem renovação: prazo (ISO) pra pagar antes de a conta
+  // entrar em atraso. null fora desse aviso. Opcional porque o backend só
+  // começou a mandar em 01/12/2026.
+  paymentDueAt?: string | null;
   // % de desconto já preso na assinatura atual (cupom aplicado antes),
   // esperando a 1ª cobrança via Pix - null quando não tem nenhum pendente.
   pendingCouponPercentOff: number | null;
@@ -117,10 +124,10 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-export function signup(name: string, email: string, password: string) {
+export function signup(name: string, email: string, password: string, phone?: string) {
   return request<AuthResponse>('/auth/signup', {
     method: 'POST',
-    body: JSON.stringify({ name, email, password }),
+    body: JSON.stringify(phone ? { name, email, password, phone } : { name, email, password }),
   });
 }
 
@@ -165,6 +172,15 @@ export function updateName(token: string, name: string) {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify({ name }),
+  });
+}
+
+// null apaga o número (só usado no iOS, onde o WhatsApp é opcional).
+export function updatePhone(token: string, phone: string | null) {
+  return request<AuthUser>('/auth/me', {
+    method: 'PATCH',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ phone }),
   });
 }
 
@@ -726,11 +742,17 @@ export type AdminUser = {
   id: string;
   email: string;
   name: string | null;
+  phone: string | null;
   subscriptionStatus: SubscriptionStatus;
   planName: string | null;
   shopsCount: number;
   createdAt: string;
   trialEndsAt: string | null;
+  // Fim do período pago da assinatura atual e prazo do aviso de vencimento
+  // (ver paid-period-expiry.ts no backend).
+  paidUntil?: string | null;
+  paymentDueAt?: string | null;
+  paymentProvider?: string | null;
 };
 
 export function getAdminUsers(token: string) {

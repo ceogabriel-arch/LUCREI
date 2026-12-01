@@ -31,6 +31,7 @@ import {
 import { showAlert } from '@/lib/alert';
 import { useAuth } from '@/lib/auth';
 import { formatBRL } from '@/lib/format';
+import { formatPhone } from '@/lib/phone';
 import { webCapWidth } from '@/lib/responsive';
 import { useHideTabBarWhile } from '@/lib/tab-bar-visibility';
 import { useColors } from '@/lib/theme';
@@ -102,6 +103,61 @@ function StatusPill({ on, label, onPress }: { on: boolean; label: string; onPres
         {label}
       </Text>
     </Pressable>
+  );
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const shortDateFormatter = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' });
+
+function daysUntil(iso: string) {
+  return Math.ceil((new Date(iso).getTime() - Date.now()) / DAY_MS);
+}
+
+// Quanto falta pro plano expirar (pedido do Filipe, 01/12/2026) - ordem de
+// prioridade: aviso de vencimento em andamento > teste grátis > fim do mês
+// pago. Cores: dourado = atenção (aviso/perto de vencer), vermelho = vencido.
+function PlanExpiryLine({ user }: { user: AdminUser }) {
+  const Colors = useColors();
+  let text: string;
+  let color = Colors.textMuted;
+
+  if (user.paymentDueAt && user.subscriptionStatus === 'active') {
+    const d = daysUntil(user.paymentDueAt);
+    text = `Mês vencido · prazo pra pagar até ${shortDateFormatter.format(new Date(user.paymentDueAt))} (${d <= 0 ? 'hoje' : `faltam ${d} dia(s)`})`;
+    color = Colors.gold;
+  } else if (user.subscriptionStatus === 'trialing' && user.trialEndsAt) {
+    const d = daysUntil(user.trialEndsAt);
+    text =
+      d > 0
+        ? `Teste grátis termina em ${d} dia(s) (${shortDateFormatter.format(new Date(user.trialEndsAt))})`
+        : `Teste grátis terminou em ${shortDateFormatter.format(new Date(user.trialEndsAt))}`;
+    color = d <= 3 ? Colors.gold : Colors.textMuted;
+  } else if (user.paidUntil) {
+    const d = daysUntil(user.paidUntil);
+    const date = shortDateFormatter.format(new Date(user.paidUntil));
+    if (d > 0) {
+      text = `Plano pago até ${date} · expira em ${d} dia(s)`;
+      color = d <= 3 ? Colors.gold : Colors.success;
+    } else {
+      text = `Mês pago venceu em ${date} (há ${Math.abs(d)} dia(s))`;
+      color = Colors.danger;
+    }
+  } else if (user.subscriptionStatus === 'past_due') {
+    text = 'Pagamento em atraso';
+    color = Colors.danger;
+  } else {
+    text = 'Sem assinatura paga';
+  }
+
+  if (user.subscriptionStatus === 'past_due' && user.paidUntil) {
+    text += ' · em atraso';
+    color = Colors.danger;
+  }
+
+  return (
+    <Text className="mt-1 text-xs font-semibold" style={{ color }}>
+      {text}
+    </Text>
   );
 }
 
@@ -389,6 +445,10 @@ export default function AdminScreen() {
                       <Text className="mt-1 text-xs text-lucrei-textMuted">
                         {u.name ?? '(sem nome)'} · {u.subscriptionStatus} · {u.planName ?? 'sem plano'} · {u.shopsCount} loja(s)
                       </Text>
+                      <Text className="mt-1 text-xs text-lucrei-textMuted" selectable>
+                        WhatsApp: {u.phone ? formatPhone(u.phone) : '—'}
+                      </Text>
+                      <PlanExpiryLine user={u} />
                       <Text className="mt-1 text-[11px] text-lucrei-textMuted">
                         entrou em {dateFormatter.format(new Date(u.createdAt))}
                       </Text>

@@ -14,6 +14,7 @@ import { Reveal } from '@/components/reveal';
 import { TextField } from '@/components/text-field';
 import { API_URL } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { maskPhoneInput, normalizePhone, PHONE_INVALID_MESSAGE, PHONE_PLACEHOLDER, PHONE_REQUIRED } from '@/lib/phone';
 import { authCapWidth, useIsDesktopWeb } from '@/lib/responsive';
 import { useColors } from '@/lib/theme';
 
@@ -26,6 +27,9 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
   const Colors = useColors();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+  // Só na web/Android - no iOS o campo nem aparece (ver PHONE_REQUIRED).
+  const [phone, setPhone] = useState('');
+  const [phoneTouched, setPhoneTouched] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -33,13 +37,15 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
 
   const isDesktop = useIsDesktopWeb();
   const passwordsMatch = password.length > 0 && password === confirmPassword;
-  const canSubmit = name.length > 0 && email.length > 0 && passwordsMatch;
+  const normalizedPhone = PHONE_REQUIRED ? normalizePhone(phone) : null;
+  const phoneOk = !PHONE_REQUIRED || normalizedPhone !== null;
+  const canSubmit = name.length > 0 && email.length > 0 && phoneOk && passwordsMatch;
 
   async function handleSubmit() {
     if (!canSubmit) return;
     setError(null);
     setSubmitting(true);
-    const result = await signup(name, email, password);
+    const result = await signup(name, email, password, normalizedPhone ?? undefined);
     setSubmitting(false);
     if (!result.ok) {
       setError(result.message);
@@ -83,6 +89,25 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
               value={email}
               onChangeText={setEmail}
             />
+            {PHONE_REQUIRED ? (
+              <>
+                <TextField
+                  label="WhatsApp"
+                  placeholder={PHONE_PLACEHOLDER}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  value={phone}
+                  onChangeText={(text) => setPhone(maskPhoneInput(text))}
+                  onBlur={() => setPhoneTouched(true)}
+                />
+                {phoneTouched && !normalizedPhone ? (
+                  <Text className="-mt-2 mb-4 text-xs text-lucrei-danger">
+                    {phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu WhatsApp.'}
+                  </Text>
+                ) : null}
+              </>
+            ) : null}
             <PasswordField
               label="Senha"
               placeholder="Crie uma senha"
