@@ -14,6 +14,7 @@ import Fastify, { type FastifyError } from 'fastify';
 import { prisma } from './lib/prisma';
 import { redactUrlSecrets } from './lib/log-redact';
 import { resolvePublicAssetPath } from './lib/static-path';
+import { isSessionTokenAccepted } from './lib/session-token';
 import { startCanceledSubscriptionExpiryWatchdog } from './lib/canceled-subscription-expiry-watchdog';
 import { startHypercashExpiryWatchdog } from './lib/hypercash-expiry-watchdog';
 import { startPaidPeriodExpiryWatchdog } from './lib/paid-period-expiry';
@@ -32,6 +33,7 @@ import { legalRoutes } from './modules/legal/routes';
 import { orderRoutes } from './modules/orders/routes';
 import { orderForecastRoutes } from './modules/order-forecast/routes';
 import { passwordResetRoutes } from './modules/password-reset/routes';
+import { emailVerificationRoutes } from './modules/email-verification/routes';
 import { plansRoutes } from './modules/plans/routes';
 import { productRoutes } from './modules/products/routes';
 import { productImageProxyRoutes } from './modules/products/image-proxy';
@@ -135,12 +137,14 @@ async function main() {
       await request.jwtVerify();
       // "tv" (token version) precisa bater com o valor atual do usuário -
       // trocar a senha incrementa tokenVersion e derruba qualquer token
-      // emitido antes disso, mesmo que ele ainda não tenha expirado.
+      // emitido antes disso, mesmo que ele ainda não tenha expirado. Token
+      // sem "exp" (sessão antiga) só vale até LEGACY_TOKEN_CUTOFF - ver
+      // lib/session-token.ts.
       const user = await prisma.user.findUnique({
         where: { id: request.user.sub },
         select: { tokenVersion: true },
       });
-      if (!user || user.tokenVersion !== request.user.tv) {
+      if (!isSessionTokenAccepted(request.user, user?.tokenVersion ?? null)) {
         return reply.status(401).send({ message: 'Sessão expirada, faça login novamente.' });
       }
     } catch (err) {
@@ -237,6 +241,7 @@ async function main() {
   await app.register(plansRoutes);
   await app.register(legalRoutes);
   await app.register(passwordResetRoutes);
+  await app.register(emailVerificationRoutes);
   await app.register(billingRoutes);
   await app.register(appleIapRoutes);
   await app.register(rewardsRoutes);

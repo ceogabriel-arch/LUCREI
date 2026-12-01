@@ -1,17 +1,23 @@
-import crypto from 'node:crypto';
-
 import bcrypt from 'bcryptjs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { OAuth2Client } from 'google-auth-library';
 import type { JWTVerifyGetKey } from 'jose' with { 'resolution-mode': 'import' };
 
+import {
+  linkProviderToExistingUser,
+  shouldMarkVerifiedOnProviderLogin,
+  unusablePasswordHash,
+} from '../../lib/account-linking';
+import { sendEmailVerificationEmail } from '../../lib/email';
 import { normalizeBrazilianPhone, PHONE_INVALID_MESSAGE } from '../../lib/phone';
 import { prisma } from '../../lib/prisma';
 import { sendPushNotification } from '../../lib/push-notifications';
 import { getOrdersThisMonth } from '../../lib/sales-usage';
+import { shouldRefreshSessionToken, signSessionToken } from '../../lib/session-token';
 import { reconcileHypercashSubscription, reconcileMercadoPagoSubscription } from '../../lib/subscription-sync';
 import { warnIfTrialEndingSoon } from '../../lib/trial-warning';
 import * as mercadopago from '../../mercadopago-client';
+import { buildVerifyEmailLink, newEmailVerificationToken } from '../email-verification/verification';
 import { serializeUser, userWithPlan } from '../plans/serialize-user';
 import { computeShopSummary } from '../summary/routes';
 
@@ -184,12 +190,22 @@ export async function authRoutes(app: FastifyInstance) {
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
+      // Cadastro por senha não prova que a pessoa é dona do e-mail - nasce
+      // com emailVerifiedAt null e recebe o "Confirme seu e-mail". Login não
+      // depende disso (ver modules/email-verification).
+      const verification = newEmailVerificationToken();
       const user = await prisma.user.create({
-        data: { name, email, passwordHash, phone },
+        data: { name, email, passwordHash, phone, ...verification.data },
         include: userWithPlan,
       });
 
-      const token = app.jwt.sign({ sub: user.id, tv: user.tokenVersion });
+      // Sem await: o cadastro não pode ficar esperando o envio do e-mail
+      // (nem falhar por causa dele) - dá pra reenviar pelo app.
+      sendEmailVerificationEmail(app, user.email, buildVerifyEmailLink(request.headers.host, verification.rawToken)).catch(
+        (err) => app.log.error(err)
+      );
+
+      const token = signSessionToken(app, user);
       return reply.status(201).send({ token, user: await serializeUser(user) });
     }
   );
@@ -216,7 +232,7 @@ export async function authRoutes(app: FastifyInstance) {
         return reply.status(401).send({ message: 'E-mail ou senha inválidos.' });
       }
 
-      const token = app.jwt.sign({ sub: user.id, tv: user.tokenVersion });
+      const token = signSessionToken(app, user);
       return reply.send({ token, user: await serializeUser(user) });
     }
   );
@@ -255,20 +271,33 @@ export async function authRoutes(app: FastifyInstance) {
 
       if (!user) {
         // Já existe conta com esse e-mail criada por senha - vincula em vez
-        // de criar duplicada.
+        // de criar duplicada. Se essa conta nunca confirmou o e-mail, a senha
+        // dela é invalidada no vínculo (ver lib/account-linking.ts).
         const existing = await prisma.user.findUnique({ where: { email }, include: userWithPlan });
         if (existing) {
-          user = await prisma.user.update({ where: { id: existing.id }, data: { googleId }, include: userWithPlan });
+          user = await linkProviderToExistingUser(existing, { googleId });
         } else {
-          const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
           user = await prisma.user.create({
-            data: { email, name: payload.name || email, passwordHash, googleId, hasPassword: false },
+            data: {
+              email,
+              name: payload.name || email,
+              passwordHash: await unusablePasswordHash(),
+              googleId,
+              hasPassword: false,
+              emailVerifiedAt: new Date(),
+            },
             include: userWithPlan,
           });
         }
+      } else if (shouldMarkVerifiedOnProviderLogin(user, email)) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerifiedAt: new Date() },
+          include: userWithPlan,
+        });
       }
 
-      const token = app.jwt.sign({ sub: user.id, tv: user.tokenVersion });
+      const token = signSessionToken(app, user);
       return reply.send({ token, user: await serializeUser(user) });
     }
   );
@@ -313,22 +342,39 @@ export async function authRoutes(app: FastifyInstance) {
 
       let user = await prisma.user.findUnique({ where: { appleId }, include: userWithPlan });
 
+      // Daqui pra baixo o e-mail da Apple conta como verificado: a Apple só
+      // emite token com e-mail verificado (inclusive o de repasse do
+      // "Esconder meu e-mail"), e o caso explícito "false" já foi recusado
+      // acima.
       if (!user) {
         // Já existe conta com esse e-mail criada por senha ou Google - vincula
-        // em vez de criar duplicada (mesmo princípio do /auth/google acima).
+        // em vez de criar duplicada (mesmo princípio do /auth/google acima,
+        // inclusive invalidar a senha de conta que nunca confirmou o e-mail).
         const existing = await prisma.user.findUnique({ where: { email }, include: userWithPlan });
         if (existing) {
-          user = await prisma.user.update({ where: { id: existing.id }, data: { appleId }, include: userWithPlan });
+          user = await linkProviderToExistingUser(existing, { appleId });
         } else {
-          const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 10);
           user = await prisma.user.create({
-            data: { email, name: request.body.fullName?.trim() || email, passwordHash, appleId, hasPassword: false },
+            data: {
+              email,
+              name: request.body.fullName?.trim() || email,
+              passwordHash: await unusablePasswordHash(),
+              appleId,
+              hasPassword: false,
+              emailVerifiedAt: new Date(),
+            },
             include: userWithPlan,
           });
         }
+      } else if (shouldMarkVerifiedOnProviderLogin(user, email)) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerifiedAt: new Date() },
+          include: userWithPlan,
+        });
       }
 
-      const token = app.jwt.sign({ sub: user.id, tv: user.tokenVersion });
+      const token = signSessionToken(app, user);
       return reply.send({ token, user: await serializeUser(user) });
     }
   );
@@ -346,7 +392,12 @@ export async function authRoutes(app: FastifyInstance) {
     const salesUsedThisMonth =
       (user.salesLimitOverride ?? user.plan?.salesLimit) != null ? await getOrdersThisMonth(user.id) : null;
     await warnIfTrialEndingSoon(app, user);
-    return reply.send({ ...await serializeUser(user), salesUsedThisMonth });
+    // Sessão deslizante (ver lib/session-token.ts): token com mais de 7 dias
+    // ou antigo sem "exp" ganha um novo aqui, em "token" - campo opcional,
+    // builds antigos do app simplesmente ignoram e seguem com o token que
+    // já tinham (que continua valendo).
+    const token = shouldRefreshSessionToken(request.user) ? signSessionToken(app, user) : undefined;
+    return reply.send({ ...await serializeUser(user), salesUsedThisMonth, ...(token ? { token } : {}) });
   });
 
   app.patch<{ Body: UpdateMeBody }>(
@@ -493,7 +544,7 @@ export async function authRoutes(app: FastifyInstance) {
 
       // Derruba qualquer outro token emitido antes da troca (ex: um token
       // vazado); reemite um novo token válido pra não deslogar quem trocou.
-      const token = app.jwt.sign({ sub: updated.id, tv: updated.tokenVersion });
+      const token = signSessionToken(app, updated);
       return reply.send({ ok: true, token });
     }
   );

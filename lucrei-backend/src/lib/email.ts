@@ -74,6 +74,77 @@ export async function sendPasswordResetEmail(app: FastifyInstance, to: string, r
   }
 }
 
+// "Confirme seu e-mail" depois do cadastro por senha (ver
+// modules/email-verification). Mesmo visual do e-mail de redefinição. O
+// aviso de "não foi você?" importa: quem clica confirma a conta, então
+// alguém que recebeu isso sem ter se cadastrado não deve clicar.
+export async function sendEmailVerificationEmail(app: FastifyInstance, to: string, verifyLink: string) {
+  const apiKey = process.env.RESEND_API_KEY;
+
+  if (!apiKey) {
+    app.log.info(`[email] RESEND_API_KEY não configurado — link de confirmação de e-mail para ${to}: ${verifyLink}`);
+    return;
+  }
+
+  const html = `<meta charset="utf-8">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<style>
+  .lucrei-wrap, .lucrei-card, [data-ogsb] { background-color:#FFFFFF !important; }
+  .lucrei-page { background-color:#F7F7F5 !important; }
+  .lucrei-text, [data-ogsc] { color:#1a1a1a !important; }
+</style>
+<body class="lucrei-page" style="background-color:#F7F7F5;margin:0;padding:0;">
+<table role="presentation" width="100%" bgcolor="#F7F7F5" class="lucrei-page" style="background-color:#F7F7F5;padding:32px 0;">
+  <tr>
+    <td align="center">
+      <table role="presentation" width="480" bgcolor="#FFFFFF" class="lucrei-card" style="background-color:#FFFFFF;max-width:480px;padding:32px 24px;border-radius:16px;font-family:Arial,Helvetica,sans-serif;color:#1a1a1a;">
+        <tr>
+          <td align="center" bgcolor="#FFFFFF" class="lucrei-card" style="background-color:#FFFFFF;padding-bottom:24px;">
+            <img src="${LOGO_URL}" alt="Lucrei" width="120" style="display:block;" />
+          </td>
+        </tr>
+        <tr>
+          <td bgcolor="#FFFFFF" class="lucrei-card">
+            <p class="lucrei-text" style="color:#1a1a1a;">Falta pouco! Confirme que este e-mail é seu para proteger sua conta Lucrei.</p>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" bgcolor="#FFFFFF" class="lucrei-card" style="padding:20px 0;">
+            <a href="${verifyLink}" style="background:#D4AF37;color:#0A0A0B;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:8px;display:inline-block;">Confirmar e-mail</a>
+          </td>
+        </tr>
+        <tr>
+          <td bgcolor="#FFFFFF" class="lucrei-card">
+            <p style="color:#666;font-size:13px;">O link vale por 48 horas. Se você não criou uma conta no Lucrei, não clique no botão - pode ignorar este e-mail.</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>`;
+
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: process.env.RESEND_FROM_EMAIL || 'Lucrei <onboarding@resend.dev>',
+      to,
+      subject: 'Confirme seu e-mail no Lucrei',
+      html,
+    }),
+  });
+
+  if (!response.ok) {
+    const body = await response.text().catch(() => '');
+    app.log.error(`Falha ao enviar e-mail de confirmação: ${response.status} ${body}`);
+  }
+}
+
 // Nome de loja vem do marketplace (escolhido pelo próprio lojista lá) - sem
 // escapar, um nome com HTML virava link/imagem/texto falso dentro de um
 // e-mail oficial do Lucrei.

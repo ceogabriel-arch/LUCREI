@@ -102,6 +102,13 @@ export async function passwordResetRoutes(app: FastifyInstance) {
         where: { id: user.id },
         data: {
           passwordHash,
+          // Agora a conta tem uma senha que a pessoa conhece de verdade -
+          // inclusive conta Google/Apple, ou cuja senha foi invalidada no
+          // vínculo com Google/Apple (ver lib/account-linking.ts). Sem isso,
+          // Configurações seguia tratando a conta como "sem senha".
+          hasPassword: true,
+          // Abrir o link que chegou no e-mail prova que a conta é dona dele.
+          emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
           passwordResetTokenHash: null,
           passwordResetTokenExpiresAt: null,
           tokenVersion: { increment: 1 },

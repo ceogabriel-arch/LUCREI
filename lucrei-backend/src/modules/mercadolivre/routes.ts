@@ -1,17 +1,19 @@
 import type { FastifyInstance } from 'fastify';
 
-import { encrypt } from '../../lib/crypto';
-import { sendShopReconnectAttemptEmail } from '../../lib/email';
+import { consumeOAuthState, createPendingConnection, signOAuthState, withQuery } from '../../lib/marketplace-connection';
 import { getValidAccessToken as getValidMercadoLivreAccessToken } from '../../lib/mercadolivre-token';
 import { safeOAuthReturnUrl } from '../../lib/oauth-return-url';
 import { prisma } from '../../lib/prisma';
 import { isSyncBlockedCached } from '../../lib/sync-access';
 import { trackRecentMercadoLivreOrderEvent } from '../../lib/recent-order-events';
 import { exchangeCodeForToken, getAuthorizationUrl, getOrder, getUser } from '../../mercadolivre-client';
-import { ML_CANCELLED_STATUSES, runShopSync, syncOneMercadoLivreOrder } from '../sync/mercadolivre-service';
+import { ML_CANCELLED_STATUSES, syncOneMercadoLivreOrder } from '../sync/mercadolivre-service';
+import { buildMercadoLivreConnectionPayload, linkMercadoLivreShop } from './link';
 
 type AuthorizeUrlQuery = {
   returnUrl?: string;
+  // "finalize" = app novo (ver lib/marketplace-connection.ts).
+  flow?: string;
 };
 
 type CallbackQuery = {
@@ -64,7 +66,12 @@ export async function mercadolivreRoutes(app: FastifyInstance) {
 
       // Só destinos do próprio app - ver lib/oauth-return-url.ts.
       const returnUrl = safeOAuthReturnUrl(request.query.returnUrl, DEFAULT_RETURN_URL);
-      const state = app.jwt.sign({ sub: request.user.sub, returnUrl }, { expiresIn: '30m' });
+      const state = signOAuthState(app.jwt, {
+        userId: request.user.sub,
+        returnUrl,
+        marketplace: 'mercado_livre',
+        finalize: request.query.flow === 'finalize',
+      });
       const url = getAuthorizationUrl(state);
       return { url };
     }
@@ -78,91 +85,31 @@ export async function mercadolivreRoutes(app: FastifyInstance) {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=${reason}`);
     }
 
-    let userId: string;
-    let returnUrl: string;
-    try {
-      const payload = app.jwt.verify<{ sub: string; returnUrl: string }>(state);
-      userId = payload.sub;
-      // Conferido de novo aqui: cobre states emitidos antes dessa validação.
-      returnUrl = safeOAuthReturnUrl(payload.returnUrl, DEFAULT_RETURN_URL);
-    } catch {
+    // Vence em 15min e só vale uma vez - ver lib/marketplace-connection.ts.
+    const consumed = await consumeOAuthState(app.jwt, state, 'mercado_livre', DEFAULT_RETURN_URL);
+    if (!consumed) {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=invalid_state`);
     }
+    const { userId, returnUrl } = consumed;
 
     try {
       const token = await exchangeCodeForToken(code);
       const info = await getUser(token.access_token);
-      const mercadoLivreShopId = String(info.id);
+      const payload = buildMercadoLivreConnectionPayload(token, info);
 
-      // Mesma proteção que a Shopee tem: sem isso, reconectar a mesma loja
-      // ML noutra conta Lucrei assumiria o dono automaticamente (upsert por
-      // mercadoLivreShopId) e levaria junto o histórico já sincronizado.
-      const existingShop = await prisma.shop.findUnique({ where: { mercadoLivreShopId } });
-      if (existingShop && existingShop.status === 'active' && existingShop.userId !== userId) {
-        const currentOwner = await prisma.user.findUnique({ where: { id: existingShop.userId } });
-        if (currentOwner) {
-          await sendShopReconnectAttemptEmail(app, currentOwner.email, existingShop.shopName, 'Mercado Livre');
-        }
+      if (consumed.finalize) {
+        // Fluxo novo: só vincula em POST /shops/connections/finalize, logado
+        // na conta que iniciou a conexão. Nenhum token vai na URL.
+        const finalizeCode = await createPendingConnection(userId, 'mercado_livre', payload);
+        return reply.redirect(withQuery(returnUrl, { status: 'pending', code: finalizeCode }));
+      }
+
+      // Fluxo antigo (apps que ainda não pedem flow=finalize) - ver
+      // LEGACY_DIRECT_LINK_ENABLED.
+      const result = await linkMercadoLivreShop(app, userId, payload);
+      if (result.status === 'shop_taken') {
         return reply.redirect(`${returnUrl}?status=error&reason=shop_taken`);
       }
-
-      const shop = await prisma.shop.upsert({
-        where: { mercadoLivreShopId },
-        update: { userId, status: 'active', disconnectedAt: null, shopName: info.nickname },
-        create: {
-          mercadoLivreShopId,
-          provider: 'mercado_livre',
-          shopName: info.nickname,
-          userId,
-        },
-      });
-
-      // Mesmo raciocínio anti-abuso de teste grátis que a Shopee já tem -
-      // "1 teste por loja, pra sempre", independente de marketplace. Usa
-      // "existingShop" (estado ANTES do upsert) pra comparar o dono de
-      // verdade - só é abuso quando quem consumiu o teste nessa loja antes
-      // foi uma conta DIFERENTE (ver comentário equivalente em
-      // shops/routes.ts, mesmo bug ao vivo corrigido nos dois ao mesmo tempo).
-      const trialConsumedByAnotherAccount = Boolean(existingShop?.trialConsumedAt) && existingShop?.userId !== userId;
-
-      if (!existingShop?.trialConsumedAt) {
-        const owner = await prisma.user.findUnique({ where: { id: userId } });
-        if (owner?.subscriptionStatus === 'trialing' && owner.trialEndsAt && owner.trialEndsAt > new Date()) {
-          await prisma.shop.update({ where: { id: shop.id }, data: { trialConsumedAt: new Date() } });
-        }
-      } else if (trialConsumedByAnotherAccount) {
-        const owner = await prisma.user.findUnique({ where: { id: userId } });
-        if (owner?.subscriptionStatus === 'trialing' && owner.trialEndsAt && owner.trialEndsAt > new Date()) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: { subscriptionStatus: 'past_due', trialEndsAt: new Date() },
-          });
-          await prisma.subscription.updateMany({
-            where: { userId, status: 'trialing' },
-            data: { status: 'past_due' },
-          });
-        }
-      }
-
-      await prisma.mercadoLivreOAuthToken.upsert({
-        where: { shopId: shop.id },
-        update: {
-          accessToken: encrypt(token.access_token),
-          refreshToken: encrypt(token.refresh_token),
-          accessTokenExpiresAt: new Date(Date.now() + token.expires_in * 1000),
-        },
-        create: {
-          shopId: shop.id,
-          accessToken: encrypt(token.access_token),
-          refreshToken: encrypt(token.refresh_token),
-          accessTokenExpiresAt: new Date(Date.now() + token.expires_in * 1000),
-        },
-      });
-
-      // Mesmo motivo da Shopee: dispara a primeira sincronização sozinho,
-      // sem esperar o usuário achar o botão manual.
-      runShopSync(shop.id).catch((err) => app.log.error(err));
-
       return reply.redirect(`${returnUrl}?status=success`);
     } catch (err) {
       app.log.error(err);

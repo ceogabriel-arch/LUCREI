@@ -11,6 +11,7 @@ import { AnnouncementsBanner } from '@/components/announcements-banner';
 import { BlurredValue } from '@/components/blurred-value';
 import { Button } from '@/components/button';
 import { ConnectMarketplaceMenu } from '@/components/connect-marketplace-menu';
+import { EmailVerificationBanner } from '@/components/email-verification-banner';
 import { GlassCard } from '@/components/glass-card';
 import { HistoryBackfillCard, supportsHistoryBackfill } from '@/components/history-backfill-card';
 import { IfoodConnectModal } from '@/components/ifood-connect-modal';
@@ -49,6 +50,7 @@ import { formatBRL } from '@/lib/format';
 import { MARKETPLACE_LABELS_LOWER, marketplaceLabel, type Marketplace } from '@/lib/marketplace';
 import { PERIOD_TO_API, PERIODS, type PeriodLabel, usePeriod } from '@/lib/period';
 import { useIsDesktopWeb, webCapWidth } from '@/lib/responsive';
+import { CONNECTION_ERROR_MESSAGES } from '@/lib/marketplace-connection';
 import { connectMercadoLivreStore } from '@/lib/mercado-livre';
 import { useSelectedShop } from '@/lib/selected-shop';
 import { connectShopeeStore } from '@/lib/shopee';
@@ -117,7 +119,12 @@ export default function InicioScreen() {
         showAlert('Loja conectada!', 'Sua loja Shopee foi conectada com sucesso.');
         await refreshShops();
       } else if (result.status === 'error') {
-        if (result.reason === 'shop_taken') {
+        const connectionError = result.reason ? CONNECTION_ERROR_MESSAGES[result.reason] : undefined;
+        if (connectionError) {
+          // Só do fluxo novo (finalize): link vencido/já usado, ou iniciado
+          // por outra conta Lucrei - ver lib/marketplace-connection.ts.
+          showAlert(connectionError.title, connectionError.message);
+        } else if (result.reason === 'shop_taken') {
           showAlert(
             'Loja já conectada em outra conta',
             'Essa loja Shopee já está conectada em outra conta Lucrei. Se você esperava logar em outra loja, confira se o navegador não está logado na Shopee com a conta errada (a tela de login costuma pular esse passo sozinha) - senão, peça para desconectá-la lá (em Configurações) antes de conectar aqui.'
@@ -175,7 +182,12 @@ export default function InicioScreen() {
         showAlert('Loja conectada!', 'Sua loja Mercado Livre foi conectada com sucesso.');
         await refreshShops();
       } else if (result.status === 'error') {
-        if (result.reason === 'shop_taken') {
+        const connectionError = result.reason ? CONNECTION_ERROR_MESSAGES[result.reason] : undefined;
+        if (connectionError) {
+          // Só do fluxo novo (finalize): link vencido/já usado, ou iniciado
+          // por outra conta Lucrei - ver lib/marketplace-connection.ts.
+          showAlert(connectionError.title, connectionError.message);
+        } else if (result.reason === 'shop_taken') {
           showAlert(
             'Loja já conectada em outra conta',
             'Essa loja Mercado Livre já está conectada em outra conta Lucrei. Se você esperava logar em outra loja, confira se o navegador não está logado no Mercado Livre com a conta errada (a tela de autorização costuma pular esse passo sozinha) - senão, peça para desconectá-la lá (em Configurações) antes de conectar aqui.'
@@ -214,7 +226,12 @@ export default function InicioScreen() {
         showAlert('Loja conectada!', 'Sua loja TikTok Shop foi conectada com sucesso.');
         await refreshShops();
       } else if (result.status === 'error') {
-        if (result.reason === 'shop_taken') {
+        const connectionError = result.reason ? CONNECTION_ERROR_MESSAGES[result.reason] : undefined;
+        if (connectionError) {
+          // Só do fluxo novo (finalize): link vencido/já usado, ou iniciado
+          // por outra conta Lucrei - ver lib/marketplace-connection.ts.
+          showAlert(connectionError.title, connectionError.message);
+        } else if (result.reason === 'shop_taken') {
           showAlert(
             'Loja já conectada em outra conta',
             'Essa loja TikTok Shop já está conectada em outra conta Lucrei. Peça para desconectá-la lá (em Configurações) antes de conectar aqui.'
@@ -787,6 +804,8 @@ export default function InicioScreen() {
         </Reveal>
 
         <AnnouncementsBanner />
+
+        <EmailVerificationBanner />
 
         {showSalesLimitWarning && (
           <GlassCard

@@ -262,17 +262,36 @@ export async function plansRoutes(app: FastifyInstance) {
           ? null
           : await prisma.subscription.findFirst({ where: { userId: user.id }, orderBy: { createdAt: 'desc' } });
 
-        subscription = await prisma.subscription.create({
-          data: {
-            userId: user.id,
-            provider: 'hypercash',
-            status: trial.eligibleForTrial ? 'trialing' : 'past_due',
-            currentPeriodEnd: trial.eligibleForTrial ? trial.trialEndsAt : inheritedGraceSince(previousSubscription),
-            pendingCouponPercentOff: couponPercentOff,
-            // Teste grátis libera o plano escolhido na hora (abaixo) - nada pendente.
-            pendingPlanId: trial.eligibleForTrial ? null : pendingPlanId,
-          },
-        });
+        // Cupom aplicado ao começar o teste grátis: conta como uso do cupom
+        // AGORA (decisão do Filipe, 01/12/2026). Antes o desconto ficava
+        // gravado na assinatura sem registrar uso nenhum - valia pra sempre
+        // depois do teste mesmo com o cupom já vencido ou no limite de usos,
+        // e um cupom "máx. N usos" podia ser usado por quantas contas em teste
+        // quisessem. Sem teste grátis, o cupom continua sendo gasto só quando
+        // o link de cobrança de verdade é gerado (mais abaixo).
+        const claimCouponForTrial = trial.eligibleForTrial && couponId !== null;
+        if (claimCouponForTrial) {
+          const claim = await claimCouponRedemption(couponId!, user.id);
+          if (!claim.ok) return reply.status(400).send({ message: claim.message });
+        }
+
+        try {
+          subscription = await prisma.subscription.create({
+            data: {
+              userId: user.id,
+              provider: 'hypercash',
+              status: trial.eligibleForTrial ? 'trialing' : 'past_due',
+              currentPeriodEnd: trial.eligibleForTrial ? trial.trialEndsAt : inheritedGraceSince(previousSubscription),
+              pendingCouponPercentOff: couponPercentOff,
+              // Teste grátis libera o plano escolhido na hora (abaixo) - nada pendente.
+              pendingPlanId: trial.eligibleForTrial ? null : pendingPlanId,
+            },
+          });
+        } catch (err) {
+          // Não deixa o uso do cupom registrado sem assinatura nenhuma.
+          if (claimCouponForTrial) await releaseCouponRedemption(couponId!, user.id).catch(() => {});
+          throw err;
+        }
         subscriptionCreatedNow = true;
 
         if (trial.eligibleForTrial) {

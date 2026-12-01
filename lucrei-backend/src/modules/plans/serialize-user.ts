@@ -28,6 +28,10 @@ export async function serializeUser(user: UserWithPlan) {
     email: user.email,
     phone: user.phone,
     hasPassword: user.hasPassword,
+    // false = cadastro por senha que ainda não clicou no "Confirme seu
+    // e-mail" - o app mostra um aviso com "Reenviar" (ver
+    // modules/email-verification). Não bloqueia nada.
+    emailVerified: user.emailVerifiedAt != null,
     createdAt: user.createdAt,
     subscriptionStatus: user.subscriptionStatus,
     trialEndsAt: user.trialEndsAt,

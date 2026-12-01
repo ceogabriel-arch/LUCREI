@@ -84,6 +84,19 @@ model User {
   trialEndsAt                 DateTime?
   passwordResetTokenHash      String?
   passwordResetTokenExpiresAt DateTime?
+  // Quando a conta provou ser dona do e-mail (link de "Confirme seu e-mail",
+  // redefinição de senha, ou login Google/Apple com e-mail verificado). null
+  // = cadastro por senha que ainda não confirmou - nesse caso, um login
+  // Google/Apple com esse e-mail invalida a senha antiga ao vincular (ver
+  // lib/account-linking.ts: impede o "pré-sequestro" de conta, alguém criar
+  // conta com o e-mail de outra pessoa antes dela e continuar sabendo a
+  // senha). Contas anteriores a essa coluna foram preenchidas com createdAt
+  // na migration.
+  emailVerifiedAt             DateTime?
+  // Mesmo esquema do token de redefinição: só o hash sha256 fica no banco,
+  // uso único, vale 48h (ver modules/email-verification).
+  emailVerificationTokenHash      String?
+  emailVerificationTokenExpiresAt DateTime?
   // Incrementado a cada troca de senha; embutido no JWT como "tv" e conferido
   // em toda requisição autenticada — invalida qualquer token emitido antes da troca.
   tokenVersion                Int                @default(0)
@@ -137,6 +150,7 @@ model User {
 
   @@index([planId])
   @@index([passwordResetTokenHash])
+  @@index([emailVerificationTokenHash])
 }
 
 // Pedido de resgate de uma recompensa física do programa de conquistas (ver
@@ -650,4 +664,38 @@ model Announcement {
   updatedAt DateTime @updatedAt
 
   @@index([active, position])
+}
+
+// "state" do OAuth de conexão de loja (Shopee / Mercado Livre / TikTok Shop)
+// já usado - cada state carrega um jti aleatório e só pode voltar no
+// callback UMA vez (ver lib/marketplace-connection.ts). Sem isso, um link de
+// conexão gerado por uma conta podia ser reaproveitado à vontade enquanto
+// não vencia. Linhas vencidas são apagadas aos poucos pelo próprio callback.
+model OAuthStateUse {
+  jti       String   @id
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// Conexão de loja autorizada no marketplace mas ainda NÃO vinculada: o
+// callback guarda aqui o que precisa (tokens já cifrados com encrypt(),
+// dados da loja) e só POST /shops/connections/finalize - autenticado como a
+// MESMA conta que iniciou a conexão - vincula de verdade. Impede que um link
+// de conexão gerado pela conta de outra pessoa faça a loja de quem autorizou
+// cair na conta dela (ver lib/marketplace-connection.ts).
+model PendingShopConnection {
+  id          String      @id @default(cuid())
+  // sha256 do código de uso único que vai na URL de volta - o código em si
+  // nunca é guardado.
+  codeHash    String      @unique
+  userId      String
+  marketplace Marketplace
+  payload     Json
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime    @default(now())
+
+  @@index([expiresAt])
 }

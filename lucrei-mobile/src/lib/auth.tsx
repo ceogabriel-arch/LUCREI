@@ -61,6 +61,23 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+// Sessão deslizante: /auth/me às vezes devolve um token novo (o antigo vence
+// em 60 dias, ou é de antes de existir validade - ver lib/session-token.ts no
+// backend). Só regrava no aparelho se o token salvo for exatamente o que foi
+// usado: login sem "lembrar de mim" nunca salvou nada e continua sem salvar
+// (o token novo fica só na memória, igual ao antigo), e um token de outra
+// sessão salvo depois não é sobrescrito. Falha ao gravar não derruba nada -
+// o token antigo continua válido até vencer.
+async function persistRefreshedToken(usedToken: string, refreshedToken: string): Promise<void> {
+  try {
+    if ((await getToken()) === usedToken) {
+      await setToken(refreshedToken);
+    }
+  } catch {
+    // Ver acima - tenta de novo na próxima renovação.
+  }
+}
+
 export function AuthProvider({ children }: PropsWithChildren) {
   const [state, setState] = useState<AuthState>({ status: 'loading' });
   // Todo método abaixo que só precisa do token (não do objeto "user" inteiro)
@@ -91,8 +108,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     // abertura do app tentar de novo sozinha, em vez de pedir senha à toa.
     for (let attempt = 1; attempt <= 3; attempt++) {
       try {
-        const user = await apiMe(token);
-        setState({ status: 'authenticated', token, user });
+        const { token: refreshedToken, ...user } = await apiMe(token);
+        if (refreshedToken) {
+          await persistRefreshedToken(token, refreshedToken);
+        }
+        setState({ status: 'authenticated', token: refreshedToken ?? token, user });
         return;
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -331,7 +351,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const refreshUser = useCallback(async (): Promise<void> => {
     if (!token) return;
     try {
-      const user = await apiMe(token);
+      const { token: refreshedToken, ...user } = await apiMe(token);
       // Reportado ao vivo: apertar "Sair da conta" enquanto essa chamada
       // (disparada em segundo plano pelo useFocusEffect da Início) ainda
       // estava em voo fazia o resultado chegar DEPOIS do logout e
@@ -342,7 +362,17 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // de volta no dashboard até atualizar a página. Confere se esse
       // ainda é o token corrente antes de aplicar o resultado.
       if (tokenRef.current !== token) return;
-      setState({ status: 'authenticated', token, user });
+      if (refreshedToken) {
+        await persistRefreshedToken(token, refreshedToken);
+        // "Sair da conta" pode ter acontecido enquanto o token novo era
+        // gravado - nesse caso apaga o que acabou de ser gravado (só se
+        // ainda for ele), senão a próxima abertura do app voltava logada.
+        if (tokenRef.current !== token) {
+          if ((await getToken().catch(() => null)) === refreshedToken) await clearToken().catch(() => {});
+          return;
+        }
+      }
+      setState({ status: 'authenticated', token: refreshedToken ?? token, user });
     } catch {
       // Silencioso - só usado pra polling em segundo plano (ex: tela de Pix
       // esperando confirmação de pagamento).

@@ -22,6 +22,10 @@ export type AuthUser = {
   // login Google/Apple ou criada no iOS (ver PHONE_REQUIRED em lib/phone.ts).
   phone: string | null;
   hasPassword: boolean;
+  // false = cadastro por senha que ainda não clicou no link de "Confirme
+  // seu e-mail" (aviso com "Reenviar" na Início). Opcional: backend antigo
+  // não manda - ausente conta como confirmado (sem aviso).
+  emailVerified?: boolean;
   createdAt: string;
   subscriptionStatus: SubscriptionStatus;
   trialEndsAt: string | null;
@@ -161,8 +165,20 @@ export function appleAuth(identityToken: string, fullName?: string) {
   });
 }
 
+// "token" só vem quando o backend renova a sessão (token com mais de 7 dias
+// ou antigo sem validade - ver lib/session-token.ts no backend): o
+// AuthProvider troca o token salvo por esse. Ausente = continua o mesmo.
 export function me(token: string) {
-  return request<AuthUser>('/auth/me', {
+  return request<AuthUser & { token?: string }>('/auth/me', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+// Botão "Reenviar" do aviso de "Confirme seu e-mail". alreadyVerified: a
+// pessoa já tinha confirmado (ex: em outro aparelho) - nada foi enviado.
+export function resendEmailVerification(token: string) {
+  return request<{ ok: true; alreadyVerified?: boolean }>('/auth/verify-email/resend', {
+    method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
 }
@@ -285,6 +301,19 @@ export function disconnectShop(token: string, shopId: string) {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: '{}',
+  });
+}
+
+// Segunda metade da conexão Shopee / Mercado Livre / TikTok Shop (fluxo
+// "flow=finalize", ver lib/marketplace-connection.ts): o callback do
+// marketplace só devolve um código de uso único, e a loja só é vinculada aqui,
+// se a conta logada for a mesma que iniciou a conexão. Erros: 403 = iniciada
+// por outra conta, 410 = código vencido/já usado, 409 = loja em outra conta.
+export function finalizeShopConnection(token: string, code: string) {
+  return request<{ status: 'success'; marketplace: Marketplace; shopId: string }>('/shops/connections/finalize', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ code }),
   });
 }
 

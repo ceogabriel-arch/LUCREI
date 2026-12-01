@@ -1,14 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 
-import { encrypt } from '../../lib/crypto';
-import { sendShopReconnectAttemptEmail } from '../../lib/email';
+import { consumeOAuthState, createPendingConnection, signOAuthState, withQuery } from '../../lib/marketplace-connection';
 import { safeOAuthReturnUrl } from '../../lib/oauth-return-url';
 import { prisma } from '../../lib/prisma';
-import { exchangeCodeForToken, getAuthorizationUrl, getAuthorizedShops, toExpiryDate } from '../../tiktokshop-client';
-import { runShopSync } from '../sync/tiktokshop-service';
+import { exchangeCodeForToken, getAuthorizationUrl, getAuthorizedShops } from '../../tiktokshop-client';
+import { buildTiktokShopConnectionPayload, linkTiktokShop } from './link';
 
 type AuthorizeUrlQuery = {
   returnUrl?: string;
+  // "finalize" = app novo (ver lib/marketplace-connection.ts).
+  flow?: string;
 };
 
 // Nomes dos parâmetros de volta não confirmados contra uma autorização real:
@@ -54,7 +55,12 @@ export async function tiktokshopRoutes(app: FastifyInstance) {
 
       // Só destinos do próprio app - ver lib/oauth-return-url.ts.
       const returnUrl = safeOAuthReturnUrl(request.query.returnUrl, DEFAULT_RETURN_URL);
-      const state = app.jwt.sign({ sub: request.user.sub, returnUrl }, { expiresIn: '30m' });
+      const state = signOAuthState(app.jwt, {
+        userId: request.user.sub,
+        returnUrl,
+        marketplace: 'tiktok_shop',
+        finalize: request.query.flow === 'finalize',
+      });
       const url = getAuthorizationUrl(state);
       return { url };
     }
@@ -69,16 +75,12 @@ export async function tiktokshopRoutes(app: FastifyInstance) {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=${reason}`);
     }
 
-    let userId: string;
-    let returnUrl: string;
-    try {
-      const payload = app.jwt.verify<{ sub: string; returnUrl: string }>(state);
-      userId = payload.sub;
-      // Conferido de novo aqui: cobre states emitidos antes dessa validação.
-      returnUrl = safeOAuthReturnUrl(payload.returnUrl, DEFAULT_RETURN_URL);
-    } catch {
+    // Vence em 15min e só vale uma vez - ver lib/marketplace-connection.ts.
+    const consumed = await consumeOAuthState(app.jwt, state, 'tiktok_shop', DEFAULT_RETURN_URL);
+    if (!consumed) {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=invalid_state`);
     }
+    const { userId, returnUrl } = consumed;
 
     try {
       const token = await exchangeCodeForToken(code);
@@ -90,73 +92,21 @@ export async function tiktokshopRoutes(app: FastifyInstance) {
       if (!authorizedShop) {
         return reply.redirect(`${returnUrl}?status=error&reason=no_shop`);
       }
-      const tiktokShopId = String(authorizedShop.id);
+      const payload = buildTiktokShopConnectionPayload(token, authorizedShop);
 
-      // Mesma proteção que Shopee/ML já têm: sem isso, reconectar a mesma
-      // loja noutra conta Lucrei assumiria o dono automaticamente (upsert por
-      // tiktokShopId) e levaria junto o histórico já sincronizado.
-      const existingShop = await prisma.shop.findUnique({ where: { tiktokShopId } });
-      if (existingShop && existingShop.status === 'active' && existingShop.userId !== userId) {
-        const currentOwner = await prisma.user.findUnique({ where: { id: existingShop.userId } });
-        if (currentOwner) {
-          await sendShopReconnectAttemptEmail(app, currentOwner.email, existingShop.shopName, 'TikTok Shop');
-        }
+      if (consumed.finalize) {
+        // Fluxo novo: só vincula em POST /shops/connections/finalize, logado
+        // na conta que iniciou a conexão. Nenhum token vai na URL.
+        const finalizeCode = await createPendingConnection(userId, 'tiktok_shop', payload);
+        return reply.redirect(withQuery(returnUrl, { status: 'pending', code: finalizeCode }));
+      }
+
+      // Fluxo antigo (apps que ainda não pedem flow=finalize) - ver
+      // LEGACY_DIRECT_LINK_ENABLED.
+      const result = await linkTiktokShop(app, userId, payload);
+      if (result.status === 'shop_taken') {
         return reply.redirect(`${returnUrl}?status=error&reason=shop_taken`);
       }
-
-      const shopName = authorizedShop.name || token.seller_name || 'Loja TikTok Shop';
-      const shop = await prisma.shop.upsert({
-        where: { tiktokShopId },
-        update: { userId, status: 'active', disconnectedAt: null, shopName },
-        create: {
-          tiktokShopId,
-          provider: 'tiktok_shop',
-          shopName,
-          userId,
-        },
-      });
-
-      // Mesmo raciocínio anti-abuso de teste grátis que Shopee/ML já têm -
-      // "1 teste por loja, pra sempre", independente de marketplace (ver
-      // comentário equivalente em mercadolivre/routes.ts).
-      const trialConsumedByAnotherAccount = Boolean(existingShop?.trialConsumedAt) && existingShop?.userId !== userId;
-
-      if (!existingShop?.trialConsumedAt) {
-        const owner = await prisma.user.findUnique({ where: { id: userId } });
-        if (owner?.subscriptionStatus === 'trialing' && owner.trialEndsAt && owner.trialEndsAt > new Date()) {
-          await prisma.shop.update({ where: { id: shop.id }, data: { trialConsumedAt: new Date() } });
-        }
-      } else if (trialConsumedByAnotherAccount) {
-        const owner = await prisma.user.findUnique({ where: { id: userId } });
-        if (owner?.subscriptionStatus === 'trialing' && owner.trialEndsAt && owner.trialEndsAt > new Date()) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: { subscriptionStatus: 'past_due', trialEndsAt: new Date() },
-          });
-          await prisma.subscription.updateMany({
-            where: { userId, status: 'trialing' },
-            data: { status: 'past_due' },
-          });
-        }
-      }
-
-      const tokenData = {
-        shopCipher: authorizedShop.cipher,
-        accessToken: encrypt(token.access_token),
-        refreshToken: encrypt(token.refresh_token),
-        accessTokenExpiresAt: toExpiryDate(token.access_token_expire_in, 7 * 24 * 60 * 60),
-        refreshTokenExpiresAt: token.refresh_token_expire_in ? toExpiryDate(token.refresh_token_expire_in, 0) : null,
-      };
-      await prisma.tiktokShopOAuthToken.upsert({
-        where: { shopId: shop.id },
-        update: tokenData,
-        create: { shopId: shop.id, ...tokenData },
-      });
-
-      // Mesmo motivo de Shopee/ML: dispara a primeira sincronização sozinho,
-      // sem esperar o usuário achar o botão manual.
-      runShopSync(shop.id).catch((err) => app.log.error(err));
-
       return reply.redirect(`${returnUrl}?status=success`);
     } catch (err) {
       app.log.error(err);

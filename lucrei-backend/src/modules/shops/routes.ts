@@ -2,17 +2,29 @@ import crypto from 'node:crypto';
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
-import { encrypt } from '../../lib/crypto';
-import { sendShopReconnectAttemptEmail } from '../../lib/email';
+import {
+  claimPendingConnection,
+  consumeOAuthState,
+  createPendingConnection,
+  type LinkShopResult,
+  signOAuthState,
+  withQuery,
+} from '../../lib/marketplace-connection';
 import { safeOAuthReturnUrl } from '../../lib/oauth-return-url';
 import { prisma } from '../../lib/prisma';
 import { trackRecentOrderEvent } from '../../lib/recent-order-events';
 import { isSyncBlockedCached } from '../../lib/sync-access';
 import { exchangeCodeForToken, getAuthorizationUrl, getShopInfo } from '../../shopee-client';
-import { isEligibleShopeeStatus, runShopSync, SHOPEE_CANCELLED_STATUSES, syncOneOrder } from '../sync/service';
+import { linkMercadoLivreShop, type MercadoLivreConnectionPayload } from '../mercadolivre/link';
+import { isEligibleShopeeStatus, SHOPEE_CANCELLED_STATUSES, syncOneOrder } from '../sync/service';
+import { linkTiktokShop, type TiktokShopConnectionPayload } from '../tiktokshop/link';
+import { buildShopeeConnectionPayload, linkShopeeShop, type ShopeeConnectionPayload } from './shopee-link';
 
 type AuthorizeUrlQuery = {
   returnUrl?: string;
+  // "finalize" = app novo, que chama POST /shops/connections/finalize na
+  // volta (ver lib/marketplace-connection.ts). Ausente = app antigo.
+  flow?: string;
 };
 
 type CallbackQuery = {
@@ -83,10 +95,16 @@ export async function shopRoutes(app: FastifyInstance) {
 
       // Só destinos do próprio app - ver lib/oauth-return-url.ts.
       const returnUrl = safeOAuthReturnUrl(request.query.returnUrl, DEFAULT_RETURN_URL);
-      // 15min dava "invalid_state" pra quem demorasse no login/SMS da própria
-      // Shopee (2FA, trocar de conta, etc) - o link em si continua válido,
-      // só o nosso token de estado é que vencia cedo demais.
-      const state = app.jwt.sign({ sub: request.user.sub, returnUrl }, { expiresIn: '30m' });
+      // Histórico: 15min já deu "invalid_state" pra quem demorasse no
+      // login/SMS da própria Shopee (2FA, trocar de conta, etc) e o prazo foi
+      // pra 30min. Voltou pra 15min (e uso único) por segurança - ver
+      // OAUTH_STATE_TTL_SECONDS em lib/marketplace-connection.ts.
+      const state = signOAuthState(app.jwt, {
+        userId: request.user.sub,
+        returnUrl,
+        marketplace: 'shopee',
+        finalize: request.query.flow === 'finalize',
+      });
       const url = getAuthorizationUrl(state);
       return { url };
     }
@@ -99,121 +117,87 @@ export async function shopRoutes(app: FastifyInstance) {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=missing_params`);
     }
 
-    let userId: string;
-    let returnUrl: string;
-    try {
-      const payload = app.jwt.verify<{ sub: string; returnUrl: string }>(state);
-      userId = payload.sub;
-      // Conferido de novo aqui: cobre states emitidos antes dessa validação.
-      returnUrl = safeOAuthReturnUrl(payload.returnUrl, DEFAULT_RETURN_URL);
-    } catch {
+    // Vence em 15min e só vale uma vez - ver lib/marketplace-connection.ts.
+    const consumed = await consumeOAuthState(app.jwt, state, 'shopee', DEFAULT_RETURN_URL);
+    if (!consumed) {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=invalid_state`);
     }
+    const { userId, returnUrl } = consumed;
 
     const shopId = Number(shopIdRaw);
-
-    // Sem essa checagem, qualquer conta Lucrei que reconectasse a mesma loja
-    // Shopee assumiria o dono automaticamente (upsert por shopeeShopId) - e
-    // junto levaria todo o histórico de pedidos/lucro já sincronizado, sem o
-    // dono atual saber ou aprovar. O dono atual precisa desconectar a loja
-    // primeiro (em Configurações) antes dela poder ser reivindicada por
-    // outra conta.
-    const existingShop = await prisma.shop.findUnique({ where: { shopeeShopId: String(shopId) } });
-    if (existingShop && existingShop.status === 'active' && existingShop.userId !== userId) {
-      const currentOwner = await prisma.user.findUnique({ where: { id: existingShop.userId } });
-      if (currentOwner) {
-        await sendShopReconnectAttemptEmail(app, currentOwner.email, existingShop.shopName);
-      }
-      return reply.redirect(`${returnUrl}?status=error&reason=shop_taken`);
-    }
 
     try {
       const token = await exchangeCodeForToken(code, shopId);
       const info = await getShopInfo(token.access_token, shopId);
+      const payload = buildShopeeConnectionPayload(shopId, token, info);
 
-      const shop = await prisma.shop.upsert({
-        where: { shopeeShopId: String(shopId) },
-        update: { userId, status: 'active', disconnectedAt: null, shopName: info.shop_name, region: info.region },
-        create: {
-          shopeeShopId: String(shopId),
-          shopName: info.shop_name,
-          region: info.region,
-          userId,
-        },
-      });
-
-      // Só é abuso de verdade quando quem consumiu o teste nessa loja ANTES
-      // foi uma conta DIFERENTE da atual - reconectar a própria loja (ex:
-      // desconectou e reconectou, ou o callback disparou de novo) nunca
-      // deveria custar o teste de quem já era dono legítimo dela. Bug ao
-      // vivo: usar "shop.trialConsumedAt" (já depois do upsert, sempre
-      // preenchido a partir da 2ª conexão) revogava o teste em QUALQUER
-      // reconexão da mesma loja pela mesma pessoa - "existingShop" (estado
-      // ANTES do upsert) é o que permite comparar o dono de verdade.
-      const trialConsumedByAnotherAccount = Boolean(existingShop?.trialConsumedAt) && existingShop?.userId !== userId;
-
-      if (!existingShop?.trialConsumedAt) {
-        // Se a conta já está no meio de um teste grátis e essa loja ainda
-        // não tinha consumido teste em nenhuma outra conta, marca ela como
-        // "gasta" agora - impede reconectar essa mesma loja em outra conta
-        // pra ganhar um segundo teste, mesmo quando a loja é conectada
-        // depois de escolher o plano.
-        const owner = await prisma.user.findUnique({ where: { id: userId } });
-        if (owner?.subscriptionStatus === 'trialing' && owner.trialEndsAt && owner.trialEndsAt > new Date()) {
-          await prisma.shop.update({ where: { id: shop.id }, data: { trialConsumedAt: new Date() } });
-        }
-      } else if (trialConsumedByAnotherAccount) {
-        // Essa loja já tinha consumido teste antes, em OUTRA conta. A única
-        // forma da conta atual estar em teste agora é a loja ter sido
-        // conectada DEPOIS de escolher o plano - resolveTrial só enxerga as
-        // lojas já conectadas na hora da escolha, então essa reconexão é
-        // exatamente a brecha que a regra "1 teste por loja, pra sempre"
-        // deveria impedir. Revoga o teste concedido indevidamente (só o
-        // status local - não mexe em nada na Mercado Pago).
-        const owner = await prisma.user.findUnique({ where: { id: userId } });
-        if (owner?.subscriptionStatus === 'trialing' && owner.trialEndsAt && owner.trialEndsAt > new Date()) {
-          await prisma.user.update({
-            where: { id: userId },
-            data: { subscriptionStatus: 'past_due', trialEndsAt: new Date() },
-          });
-          await prisma.subscription.updateMany({
-            where: { userId, status: 'trialing' },
-            data: { status: 'past_due' },
-          });
-        }
+      if (consumed.finalize) {
+        // Fluxo novo: não vincula aqui - o app chama
+        // POST /shops/connections/finalize com esse código, logado na conta
+        // que iniciou a conexão. Nenhum token vai na URL.
+        const finalizeCode = await createPendingConnection(userId, 'shopee', payload);
+        return reply.redirect(withQuery(returnUrl, { status: 'pending', code: finalizeCode }));
       }
 
-      const now = Date.now();
-      await prisma.shopeeOAuthToken.upsert({
-        where: { shopId: shop.id },
-        update: {
-          accessToken: encrypt(token.access_token),
-          refreshToken: encrypt(token.refresh_token),
-          accessTokenExpiresAt: new Date(now + token.expire_in * 1000),
-          refreshTokenExpiresAt: new Date(now + 30 * 24 * 60 * 60 * 1000),
-        },
-        create: {
-          shopId: shop.id,
-          accessToken: encrypt(token.access_token),
-          refreshToken: encrypt(token.refresh_token),
-          accessTokenExpiresAt: new Date(now + token.expire_in * 1000),
-          refreshTokenExpiresAt: new Date(now + 30 * 24 * 60 * 60 * 1000),
-        },
-      });
-
-      // Dispara a primeira sincronização sozinho, sem esperar o usuário
-      // achar e tocar em "Sincronizar agora" - ficava implícito demais que
-      // conectar a loja não trazia nenhum pedido sozinho. Não segura o
-      // redirect esperando terminar (uma loja com histórico grande demora);
-      // o app já mostra o status via GET /shops/:shopId/sync normalmente.
-      runShopSync(shop.id).catch((err) => app.log.error(err));
-
+      // Fluxo antigo (apps que ainda não pedem flow=finalize) - ver
+      // LEGACY_DIRECT_LINK_ENABLED.
+      const result = await linkShopeeShop(app, userId, payload);
+      if (result.status === 'shop_taken') {
+        return reply.redirect(`${returnUrl}?status=error&reason=shop_taken`);
+      }
       return reply.redirect(`${returnUrl}?status=success`);
     } catch (err) {
       app.log.error(err);
       return reply.redirect(`${returnUrl}?status=error&reason=exchange_failed`);
     }
   });
+
+  // Segunda metade do fluxo novo de conexão (Shopee, Mercado Livre e TikTok
+  // Shop): o callback do marketplace só guardou a conexão e devolveu um
+  // código de uso único; aqui ela é vinculada de verdade, e SÓ se quem está
+  // logado é a mesma conta que pediu o link de conexão. Isso impede que um
+  // link gerado pela conta de outra pessoa faça a loja de quem autorizou cair
+  // na conta dela (ver lib/marketplace-connection.ts).
+  app.post<{ Body: { code?: unknown } }>(
+    '/shops/connections/finalize',
+    { onRequest: [app.authenticate] },
+    async (request, reply) => {
+      const userId = request.user.sub;
+      const claim = await claimPendingConnection(request.body?.code, userId);
+
+      if (!claim.ok) {
+        if (claim.reason === 'wrong_account') {
+          return reply.status(403).send({
+            message: 'Essa conexão foi iniciada por outra conta.',
+            code: 'wrong_account',
+          });
+        }
+        return reply.status(410).send({
+          message: 'Esse link de conexão expirou, tente conectar de novo.',
+          code: 'connection_expired',
+        });
+      }
+
+      let result: LinkShopResult;
+      if (claim.marketplace === 'shopee') {
+        result = await linkShopeeShop(app, userId, claim.payload as unknown as ShopeeConnectionPayload);
+      } else if (claim.marketplace === 'mercado_livre') {
+        result = await linkMercadoLivreShop(app, userId, claim.payload as unknown as MercadoLivreConnectionPayload);
+      } else {
+        result = await linkTiktokShop(app, userId, claim.payload as unknown as TiktokShopConnectionPayload);
+      }
+
+      if (result.status === 'shop_taken') {
+        return reply.status(409).send({
+          message:
+            'Essa loja já está conectada em outra conta Lucrei. Peça para desconectá-la lá (em Configurações) antes de conectar aqui.',
+          code: 'shop_taken',
+        });
+      }
+
+      return { status: 'success', marketplace: claim.marketplace, shopId: result.shopId };
+    }
+  );
 
   // Nome da rota ficou "/shopee/shops" por histórico, mas devolve as lojas
   // de QUALQUER marketplace conectado (Shopee e Mercado Livre) - manter uma
