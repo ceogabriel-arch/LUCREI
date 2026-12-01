@@ -12,13 +12,20 @@ import { maskPhoneInput, normalizePhone, PHONE_INVALID_MESSAGE, PHONE_PLACEHOLDE
 import { fullscreenOverlayStyle, useModalPresentation } from '@/lib/responsive';
 import { useColors } from '@/lib/theme';
 
-// Contas sem WhatsApp (login Google/Apple na web/Android e clientes antigos,
-// de antes do campo existir no cadastro) - pede o número uma vez, logo
-// depois de entrar. Não fecha sem um número válido, mas sempre deixa sair da
-// conta. Nunca no iOS (ver PHONE_REQUIRED em lib/phone.ts).
+// Contas novas sem WhatsApp (login Google/Apple na web/Android, que não passa
+// pelo formulário de cadastro) - pede o número uma vez, logo depois de
+// entrar. Não fecha sem um número válido, mas sempre deixa sair da conta.
+// Nunca no iOS (ver PHONE_REQUIRED em lib/phone.ts).
+//
+// Só pra conta criada depois que o WhatsApp virou obrigatório (decisão do
+// Filipe, 01/12/2026): clientes que já existiam não são cobrados - podem
+// informar o número quando quiserem em Configurações.
+const PHONE_REQUIRED_SINCE = new Date('2026-12-01T23:30:00Z').getTime();
+
 export function PhoneRequiredGate() {
   const { state } = useAuth();
   if (!PHONE_REQUIRED || state.status !== 'authenticated' || state.user.phone) return null;
+  if (new Date(state.user.createdAt).getTime() < PHONE_REQUIRED_SINCE) return null;
   return <PhoneRequiredDialog />;
 }
 
