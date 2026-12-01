@@ -1,10 +1,16 @@
 import { useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
+import { AmbientBackground } from '@/components/ambient-background';
 import { AuthBrandPanel } from '@/components/auth-brand-panel';
+import { Button } from '@/components/button';
+import { GlassCard } from '@/components/glass-card';
 import { PasswordField } from '@/components/password-field';
+import { Reveal } from '@/components/reveal';
 import { TextField } from '@/components/text-field';
 import { API_URL } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -45,6 +51,8 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
 
   return (
     <Container className="flex-1 bg-lucrei-bg" style={isDesktop ? { backgroundColor: '#0A0A0B' } : undefined}>
+      {/* Mesma luz ambiente do login (ver login-screen.tsx). */}
+      <AmbientBackground intensity={isDesktop ? 1.1 : 1.35} />
       <KeyboardWrapper {...(isDesktop ? {} : { behavior: 'padding' as const })} className="flex-1">
         <View className={isDesktop ? 'flex-1 flex-row' : 'flex-1'}>
           {isDesktop ? <AuthBrandPanel variant="signup" /> : null}
@@ -54,12 +62,17 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
             contentContainerClassName="flex-grow justify-center px-6 py-10"
             contentContainerStyle={authCapWidth()}
             keyboardShouldPersistTaps="handled">
+          <Reveal>
           <View className="items-center">
-            <Text className="text-3xl font-bold text-lucrei-text">Criar conta</Text>
-            <Text className="mt-1 text-sm text-lucrei-textMuted">Leva menos de um minuto</Text>
+            <Text className="font-display text-3xl font-bold text-lucrei-text" style={{ letterSpacing: -0.5 }}>
+              Criar conta
+            </Text>
+            <Text className="mt-1.5 text-sm text-lucrei-textMuted">Leva menos de um minuto</Text>
           </View>
+          </Reveal>
 
-          <View className="mt-8">
+          <Reveal delay={80} className="mt-6">
+          <GlassCard className={isDesktop ? 'p-7' : 'p-5'}>
             <TextField label="Nome" placeholder="Seu nome" value={name} onChangeText={setName} />
             <TextField
               label="E-mail"
@@ -89,39 +102,47 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
               <Text className="-mt-2 mb-4 text-xs text-lucrei-danger">As senhas não coincidem.</Text>
             ) : null}
 
-            {error ? <Text className="mb-3 text-sm text-lucrei-danger">{error}</Text> : null}
+            {error ? (
+              <View
+                className="mb-3 flex-row items-center gap-2 rounded-xl px-3 py-2.5"
+                style={{ backgroundColor: `${Colors.danger}14`, borderWidth: 1, borderColor: `${Colors.danger}40` }}>
+                <Ionicons name="alert-circle-outline" size={16} color={Colors.danger} />
+                <Text className="flex-1 text-sm text-lucrei-danger">{error}</Text>
+              </View>
+            ) : null}
 
             <Text className="mb-4 text-xs leading-5 text-lucrei-textMuted">
               Ao criar sua conta, você concorda com nossos{' '}
-              <Text className="text-lucrei-gold" onPress={() => Linking.openURL(`${API_URL}/termos`)}>
+              <Text className="font-semibold text-lucrei-gold" onPress={() => Linking.openURL(`${API_URL}/termos`)}>
                 Termos de Uso
               </Text>{' '}
               e nossa{' '}
-              <Text className="text-lucrei-gold" onPress={() => Linking.openURL(`${API_URL}/privacidade`)}>
+              <Text className="font-semibold text-lucrei-gold" onPress={() => Linking.openURL(`${API_URL}/privacidade`)}>
                 Política de Privacidade
               </Text>
               .
             </Text>
 
-            <Pressable
+            <Button
+              label="Criar conta"
+              variant="primary"
+              size="lg"
+              className="mt-1"
               onPress={handleSubmit}
-              disabled={submitting || !canSubmit}
-              className="mt-2 items-center rounded-2xl bg-lucrei-gold py-4"
-              style={{ opacity: submitting || !canSubmit ? 0.6 : 1 }}>
-              {submitting ? (
-                <ActivityIndicator color={Colors.onGold} />
-              ) : (
-                <Text className="text-base font-semibold text-lucrei-onGold">Criar conta</Text>
-              )}
-            </Pressable>
-          </View>
+              disabled={!canSubmit}
+              loading={submitting}
+            />
+          </GlassCard>
+          </Reveal>
 
-          <View className="mt-8 flex-row justify-center gap-1">
-            <Text className="text-sm text-lucrei-textMuted">Já tem conta?</Text>
+          <Reveal delay={160}>
+          <View className="mt-8 flex-row items-center justify-center gap-1.5">
+            <Text className="text-base text-lucrei-textMuted">Já tem conta?</Text>
             <Pressable onPress={onNavigateToLogin} hitSlop={8}>
-              <Text className="text-sm font-semibold text-lucrei-gold">Entrar</Text>
+              <Text className="text-base font-bold text-lucrei-gold">Entrar</Text>
             </Pressable>
           </View>
+          </Reveal>
           </ScrollView>
         </View>
       </KeyboardWrapper>

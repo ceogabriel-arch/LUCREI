@@ -1,11 +1,26 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Dimensions, Modal, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  Dimensions,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+  type TextStyle,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text, TextInput } from '@/components/text';
 import { BlurredValue } from '@/components/blurred-value';
+import { Button } from '@/components/button';
+import { MarketplaceBadge } from '@/components/marketplace-badge';
+import { PageHeader } from '@/components/page-header';
 import { PastDueBanner } from '@/components/past-due-banner';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ShopPicker } from '@/components/shop-picker';
 import { ToastBanner, useToast } from '@/components/toast';
@@ -35,15 +50,31 @@ type LoadState = 'loading' | 'no-shop' | 'ready' | 'error';
 
 const dateFormatter = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
+// Sem o contorno de foco padrão do navegador - o campo de busca já tem a
+// própria borda de vidro em volta, e o contorno retangular por dentro dela
+// ficava torto.
+const webNoOutline: TextStyle | undefined =
+  Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : undefined;
+
+type Ink = 'success' | 'danger' | 'textMuted';
+
+// Só a cor do selo de status: verde pra concluído, vermelho pra
+// cancelado/devolução, neutro pro resto (em andamento).
+function statusInk(status: string): Ink {
+  if (/CANCEL|RETURN/i.test(status)) return 'danger';
+  if (/COMPLETED|CONCLUDED|DELIVERED/i.test(status)) return 'success';
+  return 'textMuted';
+}
+
 function BreakdownRow({ label, value, isTotal }: { label: string; value: string; isTotal?: boolean }) {
   const Colors = useColors();
   return (
-    <View className="flex-row items-center justify-between py-1.5">
+    <View className="flex-row items-center justify-between gap-3 py-1.5">
       <Text className={isTotal ? 'text-sm font-semibold text-lucrei-text' : 'text-sm text-lucrei-textMuted'}>
         {label}
       </Text>
       <Text
-        className={isTotal ? 'text-base font-bold' : 'text-sm text-lucrei-text'}
+        className={isTotal ? 'font-display text-lg font-bold' : 'text-sm font-semibold text-lucrei-text'}
         style={isTotal ? { color: Colors.gold } : undefined}>
         {value}
       </Text>
@@ -52,13 +83,17 @@ function BreakdownRow({ label, value, isTotal }: { label: string; value: string;
 }
 
 function ItemBreakdown({ item, provider }: { item: OrderLineItem; provider?: Marketplace }) {
+  const Colors = useColors();
   const feeLabel = MARKETPLACE_FEE_LABELS[provider ?? 'shopee'];
+  const divider = { borderTopWidth: 1, borderTopColor: `${Colors.text}14` };
   return (
-    <View className="rounded-2xl border border-lucrei-border bg-lucrei-surfaceAlt p-4">
-      <Text className="text-sm font-medium text-lucrei-text">
+    <View
+      className="rounded-2xl border p-4"
+      style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+      <Text className="text-sm font-semibold leading-5 text-lucrei-text">
         {item.productName} {item.quantity > 1 ? `× ${item.quantity}` : ''}
       </Text>
-      <View className="mt-2 border-t border-lucrei-border pt-2">
+      <View className="mt-3 pt-2" style={divider}>
         <BreakdownRow label="Venda" value={formatBRL(item.salePrice)} />
         <BreakdownRow label="− Frete alocado" value={formatBRL(item.shippingFeeAllocated)} />
         <BreakdownRow label={feeLabel} value={formatBRL(item.shopeeFeeAllocated)} />
@@ -67,7 +102,7 @@ function ItemBreakdown({ item, provider }: { item: OrderLineItem; provider?: Mar
           label="− Custo do produto"
           value={item.productCostSnapshot != null ? formatBRL(item.productCostSnapshot) : 'não informado'}
         />
-        <View className="mt-1 border-t border-lucrei-border pt-2">
+        <View className="mt-1 pt-2" style={divider}>
           <BreakdownRow
             label="Lucro do item"
             value={item.profit != null ? formatBRL(item.profit) : 'não calculado'}
@@ -89,13 +124,21 @@ function OrderDetailModal({ order, onClose }: { order: Order | null; onClose: ()
           edges={['bottom']}
           style={{ maxHeight: Dimensions.get('window').height * 0.85, ...modal.panelWidthStyle }}
           className={`${modal.panelClassName} bg-lucrei-bg`}>
-          <View className="flex-row items-center justify-between border-b border-lucrei-border px-5 py-4">
-            <View>
-              <Text className="text-base font-semibold text-lucrei-text">{order?.shopeeOrderSn}</Text>
-              <Text className="text-xs text-lucrei-textMuted">Como calculamos o lucro desse pedido</Text>
+          <View
+            className="flex-row items-center justify-between gap-3 border-b px-5 py-4"
+            style={{ borderColor: `${Colors.text}14` }}>
+            <View className="flex-1">
+              <Text className="font-display text-lg font-bold text-lucrei-text" numberOfLines={1}>
+                {order?.shopeeOrderSn}
+              </Text>
+              <Text className="mt-0.5 text-xs text-lucrei-textMuted">Como calculamos o lucro desse pedido</Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={Colors.textMuted} />
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-full border"
+              style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+              <Ionicons name="close" size={18} color={Colors.text} />
             </Pressable>
           </View>
 
@@ -116,54 +159,114 @@ function OrderDetailModal({ order, onClose }: { order: Order | null; onClose: ()
 function OrderRow({ order, onPress, locked }: { order: Order; onPress: () => void; locked: boolean }) {
   const Colors = useColors();
   const hasProfit = order.profit !== null;
+  const ink = Colors[statusInk(order.orderStatus)];
 
   return (
+    // Superfície translúcida com borda de vidro, sem BlurView - a lista pode
+    // ter centenas de pedidos e um blur de verdade por linha pesa na rolagem.
     <Pressable
       onPress={onPress}
-      className="rounded-2xl border border-lucrei-border bg-lucrei-surface p-4">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-medium text-lucrei-text">{order.shopeeOrderSn}</Text>
-        <Text className="text-xs text-lucrei-textMuted">{dateFormatter.format(new Date(order.orderDate))}</Text>
+      className="rounded-[20px] border p-4"
+      style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surface}B3` }}>
+      <View className="flex-row items-center gap-3">
+        <View
+          className="h-11 w-11 items-center justify-center rounded-[14px] border"
+          style={{ borderColor: `${Colors.text}14`, backgroundColor: `${Colors.surfaceAlt}CC` }}>
+          {order.provider ? (
+            <MarketplaceBadge provider={order.provider} size={22} />
+          ) : (
+            <Ionicons name="receipt-outline" size={18} color={Colors.textMuted} />
+          )}
+        </View>
+
+        <View className="flex-1">
+          <Text className="text-sm font-semibold text-lucrei-text" numberOfLines={1}>
+            {order.shopeeOrderSn}
+          </Text>
+          <Text className="mt-0.5 text-xs text-lucrei-textMuted">{dateFormatter.format(new Date(order.orderDate))}</Text>
+        </View>
+
+        <View className="items-end gap-1">
+          {locked ? (
+            <View className="flex-row items-center gap-1.5">
+              <Ionicons name="lock-closed" size={13} color={Colors.textMuted} />
+              <BlurredValue width={100} />
+            </View>
+          ) : hasProfit ? (
+            <Text
+              className="text-base font-bold"
+              style={{ color: order.profit! >= 0 ? Colors.success : Colors.danger }}>
+              {`Lucro: ${formatBRL(order.profit!)}`}
+            </Text>
+          ) : null}
+          {locked ? <BlurredValue width={80} /> : (
+            <Text className="text-xs text-lucrei-textMuted">Venda: {formatBRL(order.revenue)}</Text>
+          )}
+        </View>
       </View>
 
-      <View className="mt-2 flex-row flex-wrap items-center gap-1.5">
-        <View className="rounded-full bg-lucrei-surfaceAlt px-2.5 py-1">
-          <Text className="text-xs text-lucrei-textMuted">
-            {STATUS_LABELS[order.orderStatus] ?? order.orderStatus}
-          </Text>
-        </View>
-        {order.shopName && (
-          <View className="rounded-full bg-lucrei-surfaceAlt px-2.5 py-1">
-            <Text className="text-xs text-lucrei-textMuted" numberOfLines={1}>
-              {order.shopName}
+      <View className="mt-3 flex-row items-center gap-1.5 pt-3" style={{ borderTopWidth: 1, borderTopColor: `${Colors.text}14` }}>
+        <View className="flex-1 flex-row flex-wrap items-center gap-1.5">
+          {!locked && !hasProfit && (
+            // Custo faltando é um "falta fazer", não um resultado - selo
+            // dourado de aviso em vez de texto apagado.
+            <View
+              className="flex-row items-center gap-1 rounded-full border px-2.5 py-1"
+              style={{ borderColor: `${Colors.gold}40`, backgroundColor: `${Colors.gold}1F` }}>
+              <Ionicons name="alert-circle" size={12} color={Colors.gold} />
+              <Text className="text-[11px] font-semibold" style={{ color: Colors.gold }}>
+                Custo não informado
+              </Text>
+            </View>
+          )}
+          <View className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1" style={{ backgroundColor: `${ink}1F` }}>
+            <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: ink }} />
+            <Text className="text-[11px] font-semibold" style={{ color: ink }}>
+              {STATUS_LABELS[order.orderStatus] ?? order.orderStatus}
             </Text>
           </View>
-        )}
-        <View className="flex-1" />
-        {locked ? <BlurredValue width={80} /> : (
-          <Text className="text-sm text-lucrei-textMuted">Venda: {formatBRL(order.revenue)}</Text>
-        )}
-      </View>
-
-      <View className="mt-2 flex-row items-center justify-between">
-        {locked ? (
-          <View className="flex-row items-center gap-1.5">
-            <Ionicons name="lock-closed" size={13} color={Colors.textMuted} />
-            <BlurredValue width={100} />
-          </View>
-        ) : (
-          <Text className="text-base font-semibold" style={{ color: hasProfit ? Colors.success : Colors.textMuted }}>
-            {hasProfit ? `Lucro: ${formatBRL(order.profit!)}` : 'Custo não informado'}
-          </Text>
-        )}
-        <View className="flex-row items-center gap-1">
-          {!locked && order.itemsMissingCost > 0 && hasProfit && (
-            <Text className="text-xs text-lucrei-textMuted">{order.itemsMissingCost} item(ns) sem custo</Text>
+          {order.shopName && (
+            <View className="rounded-full px-2.5 py-1" style={{ backgroundColor: `${Colors.text}0F` }}>
+              <Text className="text-[11px] font-medium text-lucrei-textMuted" numberOfLines={1}>
+                {order.shopName}
+              </Text>
+            </View>
           )}
-          <Ionicons name="chevron-forward" size={14} color={Colors.textMuted} />
+          {!locked && order.itemsMissingCost > 0 && hasProfit && (
+            <View className="flex-row items-center gap-1 rounded-full px-2.5 py-1" style={{ backgroundColor: `${Colors.gold}1F` }}>
+              <Ionicons name="alert-circle" size={11} color={Colors.gold} />
+              <Text className="text-[11px] font-semibold" style={{ color: Colors.gold }}>
+                {order.itemsMissingCost} item(ns) sem custo
+              </Text>
+            </View>
+          )}
         </View>
+        <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} />
       </View>
     </Pressable>
+  );
+}
+
+// Estado vazio/erro da tela: ícone num círculo dourado, a frase e (quando
+// tem o que fazer) um botão.
+function EmptyState({
+  icon,
+  message,
+  children,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  message: string;
+  children?: ReactNode;
+}) {
+  const Colors = useColors();
+  return (
+    <View className="mt-10 items-center gap-4 px-4">
+      <View className="h-20 w-20 items-center justify-center rounded-full" style={{ backgroundColor: `${Colors.gold}1F` }}>
+        <Ionicons name={icon} size={34} color={Colors.gold} />
+      </View>
+      <Text className="max-w-[320px] text-center text-sm leading-5 text-lucrei-textMuted">{message}</Text>
+      {children}
+    </View>
   );
 }
 
@@ -366,43 +469,53 @@ export default function PedidosScreen() {
     <Screen>
       <ToastBanner toast={toast} opacity={toastOpacity} />
 
-      <View className="flex-row items-center justify-between">
-        <View>
-          <Text className="text-2xl font-bold text-lucrei-text">Pedidos</Text>
-          <Text className="mt-1 text-sm text-lucrei-textMuted">Lucro de cada pedido sincronizado.</Text>
-          {activeShops.length > 1 && <ShopPicker />}
-        </View>
-        {/* Sincronizar é uma ação por loja - sem uma loja específica
-            selecionada (modo "Todas as lojas"), não tem o que o botão faria. */}
-        {loadState === 'ready' && !viewingAll && (
-          <Pressable
-            onPress={handleSync}
-            disabled={syncing}
-            className="h-10 w-10 items-center justify-center rounded-xl bg-lucrei-surface"
-            style={{ opacity: syncing ? 0.5 : 1 }}>
-            {syncing ? (
-              <ActivityIndicator size="small" color={Colors.gold} />
-            ) : (
-              <Ionicons name="sync" size={18} color={Colors.gold} />
-            )}
-          </Pressable>
-        )}
-      </View>
+      <Reveal>
+        <PageHeader
+          title="Pedidos"
+          subtitle="Lucro de cada pedido sincronizado."
+          right={
+            /* Sincronizar é uma ação por loja - sem uma loja específica
+               selecionada (modo "Todas as lojas"), não tem o que o botão faria. */
+            loadState === 'ready' && !viewingAll ? (
+              <Pressable
+                onPress={handleSync}
+                disabled={syncing}
+                className="h-11 w-11 items-center justify-center rounded-full border"
+                style={{
+                  borderColor: `${Colors.gold}59`,
+                  backgroundColor: `${Colors.gold}14`,
+                  opacity: syncing ? 0.5 : 1,
+                }}>
+                {syncing ? (
+                  <ActivityIndicator size="small" color={Colors.gold} />
+                ) : (
+                  <Ionicons name="sync" size={18} color={Colors.gold} />
+                )}
+              </Pressable>
+            ) : null
+          }
+        />
+      </Reveal>
+      {activeShops.length > 1 && <ShopPicker />}
 
       {usage && <UsageBar usage={usage} />}
       <PastDueBanner />
 
-      <View className="mt-5 flex-row items-center gap-2">
-        <View className="flex-row self-start rounded-full bg-lucrei-surface p-1">
+      <View className="mt-5 flex-row items-center gap-3">
+        <View
+          className="flex-row self-start rounded-2xl border p-1"
+          style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
           {PERIODS.map((p) => {
             const active = p === period;
             return (
               <Pressable
                 key={p}
                 onPress={() => setPeriod(p)}
-                className="rounded-full px-3.5 py-1.5"
+                className="rounded-xl px-4 py-2"
                 style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
-                <Text className="text-xs font-medium" style={{ color: active ? Colors.onGold : Colors.textMuted }}>
+                <Text
+                  className={active ? 'text-xs font-bold' : 'text-xs font-medium'}
+                  style={{ color: active ? Colors.onGold : Colors.textMuted }}>
                   {p}
                 </Text>
               </Pressable>
@@ -413,7 +526,7 @@ export default function PedidosScreen() {
       </View>
 
       {loadState === 'ready' && (
-        <Text className="mt-3 text-xs text-lucrei-textMuted">
+        <Text className="mt-4 text-xs font-bold uppercase tracking-widest text-lucrei-textMuted">
           {orders.length} {orders.length === 1 ? 'pedido' : 'pedidos'} nesse período
         </Text>
       )}
@@ -425,29 +538,33 @@ export default function PedidosScreen() {
       )}
 
       {loadState === 'no-shop' && (
-        <Text className="mt-8 text-sm text-lucrei-textMuted">
-          Conecte uma loja Shopee, Mercado Livre, iFood, TikTok Shop ou 99Food na tela Início pra ver seus pedidos aqui.
-        </Text>
+        <EmptyState
+          icon="storefront-outline"
+          message="Conecte uma loja Shopee, Mercado Livre, iFood, TikTok Shop ou 99Food na tela Início pra ver seus pedidos aqui."
+        />
       )}
 
       {loadState === 'error' && (
-        <View className="mt-8 items-center gap-3">
-          <Text className="text-sm text-lucrei-textMuted">Não foi possível carregar seus pedidos.</Text>
-          <Pressable onPress={load} className="rounded-xl bg-lucrei-surface px-4 py-2">
-            <Text className="text-sm text-lucrei-gold">Tentar de novo</Text>
-          </Pressable>
-        </View>
+        <EmptyState icon="cloud-offline-outline" message="Não foi possível carregar seus pedidos.">
+          <Button label="Tentar de novo" variant="outline" size="sm" fullWidth={false} style={{ alignSelf: 'center' }} onPress={load} />
+        </EmptyState>
       )}
 
       {loadState === 'ready' && (
         <>
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Buscar pelo ID do pedido..."
-            placeholderTextColor={Colors.textMuted}
-            className="mt-4 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
-          />
+          <View
+            className="mt-3 flex-row items-center gap-2.5 rounded-2xl border px-4"
+            style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+            <Ionicons name="search" size={16} color={Colors.textMuted} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Buscar pelo ID do pedido..."
+              placeholderTextColor={Colors.textMuted}
+              className="flex-1 py-3 text-sm text-lucrei-text"
+              style={webNoOutline}
+            />
+          </View>
           <ScrollView
             showsVerticalScrollIndicator={false}
             contentContainerClassName="mt-4 gap-3 pb-8"
@@ -456,18 +573,21 @@ export default function PedidosScreen() {
               <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.gold} />
             }>
             {orders.length === 0 ? (
-              <View className="mt-4 items-center gap-3">
-                <Text className="text-sm text-lucrei-textMuted">
-                  Nenhum pedido sincronizado nesse período.
-                </Text>
+              <EmptyState icon="receipt-outline" message="Nenhum pedido sincronizado nesse período.">
                 {!viewingAll && (
-                  <Pressable onPress={handleSync} disabled={syncing} className="rounded-xl bg-lucrei-surface px-4 py-2">
-                    <Text className="text-sm text-lucrei-gold">Sincronizar agora</Text>
-                  </Pressable>
+                  <Button
+                    label="Sincronizar agora"
+                    icon="sync"
+                    size="sm"
+                    fullWidth={false}
+                    style={{ alignSelf: 'center' }}
+                    onPress={handleSync}
+                    disabled={syncing}
+                  />
                 )}
-              </View>
+              </EmptyState>
             ) : filteredOrders.length === 0 ? (
-              <Text className="text-sm text-lucrei-textMuted">Nenhum pedido encontrado pra "{search}".</Text>
+              <EmptyState icon="search-outline" message={`Nenhum pedido encontrado pra "${search}".`} />
             ) : (
               filteredOrders.map((order) => (
                 <OrderRow

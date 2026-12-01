@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { ToastBanner, useToast } from '@/components/toast';
 import { updateShopTaxpayerType, type Shop } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -49,8 +50,12 @@ export function ShopTaxpayerToggle({
   return (
     <View>
       <ToastBanner toast={toast} opacity={opacity} />
-      <Text className="mb-1.5 text-xs text-lucrei-textMuted">Cadastro da loja na Shopee</Text>
-      <View className="flex-row gap-1 rounded-lg border border-lucrei-border bg-lucrei-bg p-1">
+      <Text className="mb-2 text-xs font-semibold uppercase tracking-wider text-lucrei-textMuted">
+        Cadastro da loja na Shopee
+      </Text>
+      <View
+        className="flex-row gap-1 rounded-2xl border p-1"
+        style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
         {OPTIONS.map((option) => {
           const active = value === option.key;
           return (
@@ -58,9 +63,11 @@ export function ShopTaxpayerToggle({
               key={option.key}
               onPress={() => handleSelect(option.key)}
               disabled={saving}
-              className="flex-1 items-center rounded-md py-2"
-              style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
-              <Text className="text-sm font-medium" style={{ color: active ? Colors.onGold : Colors.textMuted }}>
+              className="flex-1 items-center justify-center rounded-xl"
+              style={{ minHeight: 38, backgroundColor: active ? Colors.gold : 'transparent' }}>
+              <Text
+                className={`text-sm ${active ? 'font-bold' : 'font-semibold'}`}
+                style={{ color: active ? Colors.onGold : Colors.textMuted }}>
                 {option.label}
               </Text>
             </Pressable>

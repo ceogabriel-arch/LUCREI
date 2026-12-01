@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Sentry from '@sentry/react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text } from 'react-native';
+import { ActivityIndicator, Pressable } from 'react-native';
 
+import { Text } from '@/components/text';
 import { signInWithGoogle } from '@/lib/google-auth';
 import { useColors } from '@/lib/theme';
 
@@ -34,12 +35,16 @@ export function GoogleSignInButton({
     <Pressable
       onPress={handlePress}
       disabled={submitting}
-      className="mt-5 flex-row items-center justify-center gap-2 rounded-2xl border border-lucrei-border py-4"
+      className="mt-5 flex-row items-center justify-center gap-2.5 rounded-2xl border py-4"
       // backgroundColor explícito (não só a classe bg-lucrei-surface) - na
       // web esse Pressable renderiza como <button>, e o navegador às vezes
       // aplica o fundo padrão do sistema por cima da cor do tema (relatado
       // ao vivo: botão aparecia branco mesmo com o resto da tela escuro).
-      style={{ opacity: submitting ? 0.6 : 1, backgroundColor: Colors.surface }}>
+      style={{
+        opacity: submitting ? 0.6 : 1,
+        backgroundColor: `${Colors.surfaceAlt}CC`,
+        borderColor: `${Colors.text}24`,
+      }}>
       {submitting ? (
         <ActivityIndicator color={Colors.text} />
       ) : (

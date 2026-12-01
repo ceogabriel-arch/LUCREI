@@ -1,7 +1,9 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { Linking, ScrollView, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Linking, ScrollView, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 
+import { Text } from '@/components/text';
 import { GlassCard } from '@/components/glass-card';
 import { type Announcement, getAnnouncements } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -50,16 +52,27 @@ export function AnnouncementsBanner() {
                 className="mr-0"
                 onPress={a.linkUrl ? () => Linking.openURL(a.linkUrl!) : undefined}
                 style={{ minHeight: 96 }}>
-                <View className="flex-row items-center gap-3 p-4">
-                  {a.imageUrl && (
-                    <Image source={{ uri: a.imageUrl }} style={{ width: 56, height: 56, borderRadius: 12 }} contentFit="cover" />
+                <View className="flex-row items-center gap-3.5 p-4">
+                  {a.imageUrl ? (
+                    <Image
+                      source={{ uri: a.imageUrl }}
+                      style={{ width: 60, height: 60, borderRadius: 16, borderWidth: 1, borderColor: `${Colors.text}1F` }}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View
+                      className="h-11 w-11 items-center justify-center rounded-full"
+                      style={{ backgroundColor: `${Colors.gold}1F` }}>
+                      <Ionicons name="megaphone-outline" size={20} color={Colors.gold} />
+                    </View>
                   )}
                   <View className="flex-1">
-                    <Text className="text-sm font-semibold text-lucrei-text">{a.title}</Text>
-                    <Text className="mt-1 text-xs text-lucrei-textMuted" numberOfLines={2}>
+                    <Text className="text-sm font-bold text-lucrei-text">{a.title}</Text>
+                    <Text className="mt-1 text-xs leading-4 text-lucrei-textMuted" numberOfLines={2}>
                       {a.body}
                     </Text>
                   </View>
+                  {a.linkUrl ? <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} /> : null}
                 </View>
               </GlassCard>
             </View>
@@ -68,12 +81,12 @@ export function AnnouncementsBanner() {
       )}
 
       {announcements.length > 1 && (
-        <View className="mt-2 flex-row justify-center gap-1.5">
+        <View className="mt-2.5 flex-row items-center justify-center gap-1.5">
           {announcements.map((a, i) => (
             <View
               key={a.id}
-              className="h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: i === page ? Colors.gold : Colors.surfaceAlt }}
+              className="h-1.5 rounded-full"
+              style={{ width: i === page ? 16 : 6, backgroundColor: i === page ? Colors.gold : `${Colors.text}26` }}
             />
           ))}
         </View>

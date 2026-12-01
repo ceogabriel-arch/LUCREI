@@ -1,14 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BackHandler, Platform, Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
+import { AmbientBackground } from '@/components/ambient-background';
 import { AuthBrandPanel } from '@/components/auth-brand-panel';
 import { AppleSignInButton } from '@/components/apple-signin-button';
+import { Button } from '@/components/button';
+import { GlassCard } from '@/components/glass-card';
 import { GoogleSignInButton } from '@/components/google-signin-button';
 import { PasswordField } from '@/components/password-field';
+import { Reveal } from '@/components/reveal';
 import { Sparkline } from '@/components/sparkline';
 import { TextField } from '@/components/text-field';
 import { requestPasswordReset } from '@/lib/api';
@@ -75,18 +81,31 @@ function ForgotPasswordModal({ visible, onClose }: { visible: boolean; onClose: 
       className={`${modal.overlayClassName} ${modal.overlayBgClassName}`}>
       <KeyboardAvoidingView behavior="padding">
         <SafeAreaView edges={['bottom']} style={modal.panelWidthStyle} className={`${modal.panelClassName} bg-lucrei-bg`}>
-          <View className="flex-row items-center justify-between border-b border-lucrei-border px-5 py-4">
-            <Text className="text-base font-semibold text-lucrei-text">Esqueci minha senha</Text>
-            <Pressable onPress={handleClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={Colors.textMuted} />
+          <View
+            className="flex-row items-center justify-between px-5 py-4"
+            style={{ borderBottomWidth: 1, borderBottomColor: `${Colors.text}14` }}>
+            <Text className="font-display text-lg font-bold text-lucrei-text">Esqueci minha senha</Text>
+            <Pressable
+              onPress={handleClose}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-full"
+              style={{ backgroundColor: `${Colors.surfaceAlt}CC`, borderWidth: 1, borderColor: `${Colors.text}1F` }}>
+              <Ionicons name="close" size={18} color={Colors.textMuted} />
             </Pressable>
           </View>
 
           <View className="p-5">
             {sent ? (
-              <Text className="text-sm leading-5 text-lucrei-textMuted">
-                Se esse e-mail estiver cadastrado, você vai receber um link pra criar uma nova senha em instantes.
-              </Text>
+              <View className="flex-row items-start gap-3">
+                <View
+                  className="h-10 w-10 items-center justify-center rounded-full"
+                  style={{ backgroundColor: `${Colors.gold}1F` }}>
+                  <Ionicons name="mail-outline" size={18} color={Colors.gold} />
+                </View>
+                <Text className="flex-1 text-sm leading-5 text-lucrei-textMuted">
+                  Se esse e-mail estiver cadastrado, você vai receber um link pra criar uma nova senha em instantes.
+                </Text>
+              </View>
             ) : (
               <>
                 <Text className="mb-4 text-sm leading-5 text-lucrei-textMuted">
@@ -101,17 +120,15 @@ function ForgotPasswordModal({ visible, onClose }: { visible: boolean; onClose: 
                   value={email}
                   onChangeText={setEmail}
                 />
-                <Pressable
+                <Button
+                  label="Enviar link"
+                  variant="primary"
+                  size="lg"
+                  className="mt-1"
                   onPress={handleSend}
-                  disabled={submitting || email.length === 0}
-                  className="mt-1 items-center rounded-2xl bg-lucrei-gold py-4"
-                  style={{ opacity: submitting || email.length === 0 ? 0.6 : 1 }}>
-                  {submitting ? (
-                    <ActivityIndicator color={Colors.onGold} />
-                  ) : (
-                    <Text className="text-base font-semibold text-lucrei-onGold">Enviar link</Text>
-                  )}
-                </Pressable>
+                  disabled={email.length === 0}
+                  loading={submitting}
+                />
               </>
             )}
           </View>
@@ -131,7 +148,7 @@ export function LoginScreen({ onNavigateToSignup }: LoginScreenProps) {
   const [error, setError] = useState<string | null>(null);
   const [forgotPasswordVisible, setForgotPasswordVisible] = useState(false);
   const isDesktop = useIsDesktopWeb();
-  const logoWidth = 180;
+  const logoWidth = 156;
   const logoHeight = logoWidth / LOGO_ASPECT;
 
   const canSubmit = email.length > 0 && password.length > 0;
@@ -169,6 +186,10 @@ export function LoginScreen({ onNavigateToSignup }: LoginScreenProps) {
 
   return (
     <Container className="flex-1 bg-lucrei-bg" style={isDesktop ? { backgroundColor: '#0A0A0B' } : undefined}>
+      {/* Luz ambiente dourada atrás de tudo (no desktop o painel de marca
+          cobre a metade esquerda com a composição dele; aqui sobra o clarão
+          lateral atrás do formulário) - é o que o card de vidro desfoca. */}
+      <AmbientBackground intensity={isDesktop ? 1.1 : 1.35} />
       <KeyboardWrapper {...(isDesktop ? {} : { behavior: 'padding' as const })} className="flex-1">
         <View className={isDesktop ? 'flex-1 flex-row' : 'flex-1'}>
           {isDesktop ? <AuthBrandPanel variant="login" /> : null}
@@ -179,23 +200,27 @@ export function LoginScreen({ onNavigateToSignup }: LoginScreenProps) {
             contentContainerStyle={authCapWidth()}
             keyboardShouldPersistTaps="handled">
             {isDesktop ? null : (
-              <View className="items-center">
-                <View style={{ width: logoWidth, height: logoHeight }}>
-                  <Image
-                    source={scheme === 'dark' ? LOGO_DARK : LOGO_LIGHT}
-                    style={{ width: '100%', height: '100%' }}
-                    contentFit="contain"
-                  />
+              <Reveal>
+                <View className="items-center">
+                  <View style={{ width: logoWidth, height: logoHeight }}>
+                    <Image
+                      source={scheme === 'dark' ? LOGO_DARK : LOGO_LIGHT}
+                      style={{ width: '100%', height: '100%' }}
+                      contentFit="contain"
+                    />
+                  </View>
+                  <View className="mt-3 items-center">
+                    <Text className="font-display text-4xl font-extrabold text-lucrei-gold" style={{ letterSpacing: -1 }}>
+                      +93%
+                    </Text>
+                    <Sparkline data={TREND} width={260} height={56} />
+                  </View>
                 </View>
-                <View className="mt-2 items-center">
-                  <Text className="text-2xl font-bold text-lucrei-gold">+93%</Text>
-                  <Sparkline data={TREND} width={260} height={60} />
-                </View>
-              </View>
+              </Reveal>
             )}
 
-            <View
-              className={`rounded-2xl border border-lucrei-border bg-lucrei-surface ${isDesktop ? 'p-7' : 'p-5 mt-8'}`}>
+            <Reveal delay={isDesktop ? 0 : 80} className={isDesktop ? undefined : 'mt-6'}>
+            <GlassCard className={isDesktop ? 'p-7' : 'p-5'}>
             <TextField
               label="E-mail"
               placeholder="seu@email.com"
@@ -216,49 +241,71 @@ export function LoginScreen({ onNavigateToSignup }: LoginScreenProps) {
 
             <View className="mb-2 flex-row items-center justify-between">
               <Pressable onPress={() => setRememberMe((v) => !v)} className="flex-row items-center gap-2" hitSlop={8}>
-                <Ionicons
-                  name={rememberMe ? 'checkbox' : 'square-outline'}
-                  size={18}
-                  color={rememberMe ? Colors.gold : Colors.textMuted}
-                />
+                <View
+                  className="h-5 w-5 items-center justify-center rounded-md"
+                  style={{
+                    borderWidth: 1.5,
+                    borderColor: rememberMe ? Colors.gold : `${Colors.text}3D`,
+                    backgroundColor: rememberMe ? Colors.gold : 'transparent',
+                  }}>
+                  {rememberMe ? <Ionicons name="checkmark" size={14} color={Colors.onGold} /> : null}
+                </View>
                 <Text className="text-sm text-lucrei-textMuted">Lembrar de mim</Text>
               </Pressable>
 
               <Pressable onPress={() => setForgotPasswordVisible(true)} hitSlop={8}>
-                <Text className="text-sm font-medium text-lucrei-gold">Esqueci minha senha</Text>
+                <Text className="text-sm font-semibold text-lucrei-gold">Esqueci minha senha</Text>
               </Pressable>
             </View>
 
-            {error ? <Text className="mb-3 text-sm text-lucrei-danger">{error}</Text> : null}
+            {error ? (
+              <View
+                className="mb-3 mt-1 flex-row items-center gap-2 rounded-xl px-3 py-2.5"
+                style={{ backgroundColor: `${Colors.danger}14`, borderWidth: 1, borderColor: `${Colors.danger}40` }}>
+                <Ionicons name="alert-circle-outline" size={16} color={Colors.danger} />
+                <Text className="flex-1 text-sm text-lucrei-danger">{error}</Text>
+              </View>
+            ) : null}
 
-            <Pressable
+            <Button
+              label="Entrar"
+              variant="primary"
+              size="lg"
+              className="mt-3"
               onPress={handleSubmit}
-              disabled={submitting || !canSubmit}
-              className="mt-2 items-center rounded-2xl bg-lucrei-gold py-4"
-              style={{ opacity: submitting || !canSubmit ? 0.6 : 1 }}>
-              {submitting ? (
-                <ActivityIndicator color={Colors.onGold} />
-              ) : (
-                <Text className="text-base font-semibold text-lucrei-onGold">Entrar</Text>
-              )}
-            </Pressable>
-          </View>
+              disabled={!canSubmit}
+              loading={submitting}
+            />
+          </GlassCard>
+          </Reveal>
 
-          <View className="mt-5 flex-row items-center gap-3">
-            <View className="h-px flex-1 bg-lucrei-border" />
-            <Text className="text-sm text-lucrei-textMuted">ou</Text>
-            <View className="h-px flex-1 bg-lucrei-border" />
+          <Reveal delay={isDesktop ? 80 : 160}>
+          <View className="mt-6 flex-row items-center gap-3">
+            <LinearGradient
+              colors={[`${Colors.text}00`, `${Colors.text}2E`]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ flex: 1, height: 1 }}
+            />
+            <Text className="text-xs font-semibold tracking-widest text-lucrei-textMuted">ou</Text>
+            <LinearGradient
+              colors={[`${Colors.text}2E`, `${Colors.text}00`]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={{ flex: 1, height: 1 }}
+            />
           </View>
 
           <GoogleSignInButton onIdToken={handleGoogleIdToken} onError={setError} />
           <AppleSignInButton onCredential={handleAppleCredential} onError={setError} />
 
-          <View className="mt-8 flex-row justify-center gap-1">
+          <View className="mt-8 flex-row items-center justify-center gap-1.5">
             <Text className="text-base text-lucrei-textMuted">Ainda não tem conta?</Text>
             <Pressable onPress={onNavigateToSignup} hitSlop={8}>
-              <Text className="text-base font-semibold text-lucrei-gold">Criar conta</Text>
+              <Text className="text-base font-bold text-lucrei-gold">Criar conta</Text>
             </Pressable>
           </View>
+          </Reveal>
           </ScrollView>
         </View>
       </KeyboardWrapper>

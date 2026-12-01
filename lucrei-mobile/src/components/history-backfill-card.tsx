@@ -1,7 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
+import { GlassCard } from '@/components/glass-card';
+import { Text } from '@/components/text';
 import { ApiError, getSyncHistoryStatus, startSyncHistory } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
 import { marketplaceLabel, type Marketplace } from '@/lib/marketplace';
@@ -131,66 +134,80 @@ export function HistoryBackfillCard({
   }
 
   if (backfilling) {
-    return (
-      <View
-        className={prominent ? 'rounded-2xl border p-4' : 'mt-2 px-1 py-2'}
-        style={prominent ? { borderColor: Colors.gold, backgroundColor: Colors.surfaceAlt } : undefined}>
-        <View className="flex-row items-center justify-between">
-          <Text className={prominent ? 'text-sm font-medium text-lucrei-text' : 'text-xs text-lucrei-textMuted'}>
+    const progress = (
+      <>
+        <View className="flex-row items-center justify-between gap-3">
+          <Text className={prominent ? 'flex-1 text-sm font-semibold text-lucrei-text' : 'flex-1 text-xs text-lucrei-textMuted'}>
             Buscando histórico {provider === 'shopee' ? 'na' : 'no'} {label}...
           </Text>
-          <Text className="text-xs font-medium text-lucrei-text">
+          <Text className="text-xs font-bold text-lucrei-gold">
             {backfillProgress.total > 0 ? `${Math.round((backfillProgress.done / backfillProgress.total) * 100)}%` : ''}
           </Text>
         </View>
-        <View className="mt-1.5 h-2 overflow-hidden rounded-full bg-lucrei-surfaceAlt">
-          <View
+        <View className="mt-2 h-2 overflow-hidden rounded-full" style={{ backgroundColor: `${Colors.text}14` }}>
+          <LinearGradient
+            colors={[Colors.goldDeep, Colors.gold, Colors.goldBright]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
             style={{
               width: `${backfillProgress.total > 0 ? (backfillProgress.done / backfillProgress.total) * 100 : 0}%`,
-              backgroundColor: Colors.gold,
+              height: '100%',
+              borderRadius: 999,
             }}
-            className="h-full rounded-full"
           />
         </View>
-        <Text className="mt-1.5 text-xs text-lucrei-textMuted">
+        <Text className="mt-2 text-xs font-medium text-lucrei-textMuted">
           {backfillSynced} {backfillSynced === 1 ? 'pedido encontrado' : 'pedidos encontrados'} até agora
         </Text>
-        <Text className="mt-2 text-xs text-lucrei-textMuted">
+        <Text className="mt-2 text-xs leading-4 text-lucrei-textMuted">
           Pode levar bastante tempo em lojas com muitas vendas — pode sair dessa tela e voltar depois, o progresso
           continua no servidor.
         </Text>
-      </View>
+      </>
+    );
+    return prominent ? (
+      <GlassCard className="p-4" borderRadius={16} style={{ borderColor: `${Colors.gold}59` }}>
+        {progress}
+      </GlassCard>
+    ) : (
+      <View className="mt-2 px-1 py-2">{progress}</View>
     );
   }
 
   if (prominent) {
     return (
-      <Pressable
+      <GlassCard
         onPress={handleBackfill}
-        className="flex-row items-center gap-3 rounded-2xl border p-4"
-        style={{ borderColor: Colors.gold, backgroundColor: Colors.surfaceAlt }}>
-        <View className="h-9 w-9 items-center justify-center rounded-full" style={{ backgroundColor: Colors.gold }}>
-          <Ionicons name="time-outline" size={18} color={Colors.onGold} />
+        className="flex-row items-center gap-3 p-4"
+        borderRadius={16}
+        style={{ borderColor: `${Colors.gold}59` }}>
+        <View
+          className="h-10 w-10 items-center justify-center rounded-full border"
+          style={{ backgroundColor: `${Colors.gold}1F`, borderColor: `${Colors.gold}40` }}>
+          <Ionicons name="time-outline" size={19} color={Colors.gold} />
         </View>
         <View className="flex-1">
-          <Text className="text-sm font-semibold text-lucrei-text">Puxar pedidos antigos {provider === 'shopee' ? 'da' : 'do'} {label}</Text>
+          <Text className="text-sm font-bold text-lucrei-text">Puxar pedidos antigos {provider === 'shopee' ? 'da' : 'do'} {label}</Text>
           <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">
             Conectar a loja só traz pedido novo daqui pra frente. Toque aqui pra buscar{' '}
             {provider === 'shopee' ? 'o último ano de vendas' : 'seu histórico de vendas'} de uma vez.
           </Text>
         </View>
         <Ionicons name="chevron-forward" size={18} color={Colors.textMuted} />
-      </Pressable>
+      </GlassCard>
     );
   }
 
   return (
     <View className="mt-2">
-      <Pressable onPress={handleBackfill} className="flex-row items-center justify-center gap-2 rounded-xl px-4 py-3">
+      <Pressable
+        onPress={handleBackfill}
+        className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-2xl border px-4 py-3"
+        style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
         <Ionicons name="time-outline" size={16} color={Colors.textMuted} />
-        <Text className="text-xs text-lucrei-textMuted">Sincronizar histórico completo{provider === 'shopee' ? ' (último ano)' : ''}</Text>
+        <Text className="text-xs font-semibold text-lucrei-textMuted">Sincronizar histórico completo{provider === 'shopee' ? ' (último ano)' : ''}</Text>
       </Pressable>
-      <Text className="mt-1 text-center text-xs text-lucrei-textMuted">
+      <Text className="mt-1.5 text-center text-xs leading-4 text-lucrei-textMuted">
         Busca pedido por pedido {provider === 'shopee' ? 'na' : 'no'} {label} - em lojas com muitas vendas pode demorar vários minutos.
       </Text>
     </View>

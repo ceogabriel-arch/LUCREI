@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { Text, TextInput } from '@/components/text';
+import { Button } from '@/components/button';
 import { ToastBanner, useToast } from '@/components/toast';
 import { updateShopTaxRate, type Shop } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -43,15 +45,17 @@ export function ShopTaxRateField({ shop, compact = false }: { shop: Shop; compac
     return (
       <View>
         <ToastBanner toast={toast} opacity={opacity} />
-        <View className="flex-row items-center gap-1.5 rounded-full bg-lucrei-surface py-1 pl-3 pr-1.5">
-          <Text className="text-xs font-medium text-lucrei-textMuted">Imposto</Text>
+        <View
+          className="flex-row items-center gap-1.5 rounded-full border py-1 pl-3 pr-1.5"
+          style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+          <Text className="text-xs font-semibold text-lucrei-textMuted">Imposto</Text>
           <TextInput
             value={rate}
             onChangeText={setRate}
             placeholder="0,00"
             placeholderTextColor={Colors.textMuted}
             keyboardType="decimal-pad"
-            className="w-14 text-xs text-lucrei-text"
+            className="w-14 text-xs font-semibold text-lucrei-text"
           />
           <Text className="text-xs text-lucrei-textMuted">%</Text>
           <Pressable
@@ -81,12 +85,12 @@ export function ShopTaxRateField({ shop, compact = false }: { shop: Shop; compac
   }
 
   return (
-    <View className="mt-2.5 border-t border-lucrei-border pt-2.5">
+    <View className="mt-3.5 border-t pt-3.5" style={{ borderColor: `${Colors.text}14` }}>
       <ToastBanner toast={toast} opacity={opacity} />
-      <Text className="mb-1.5 text-[11px] text-lucrei-textMuted">
+      <Text className="mb-1 text-xs font-semibold text-lucrei-text">
         Alíquota de imposto (%){shop.provider === 'mercado_livre' ? ' — ainda não usada no cálculo do Mercado Livre' : ''}
       </Text>
-      <Text className="mb-1.5 text-[11px] text-lucrei-textMuted">
+      <Text className="mb-2.5 text-[11px] leading-4 text-lucrei-textMuted">
         Vale só pra pedido sincronizado dali pra frente - não recalcula pedido antigo.
       </Text>
       <View className="flex-row items-center gap-2">
@@ -96,19 +100,18 @@ export function ShopTaxRateField({ shop, compact = false }: { shop: Shop; compac
           placeholder="0,00"
           placeholderTextColor={Colors.textMuted}
           keyboardType="decimal-pad"
-          className="flex-1 rounded-lg border border-lucrei-border bg-lucrei-bg px-3 py-2 text-sm text-lucrei-text"
+          className="flex-1 rounded-xl border px-3.5 text-sm text-lucrei-text"
+          style={{ height: 38, borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}
         />
-        <Pressable
+        <Button
+          label="Salvar"
+          size="sm"
+          fullWidth={false}
           onPress={handleSave}
           disabled={!dirty || saving}
-          className="h-9 w-9 items-center justify-center rounded-lg bg-lucrei-gold"
-          style={{ opacity: !dirty || saving ? 0.4 : 1 }}>
-          {saving ? (
-            <ActivityIndicator size="small" color={Colors.onGold} />
-          ) : (
-            <Ionicons name="checkmark" size={16} color={Colors.onGold} />
-          )}
-        </Pressable>
+          loading={saving}>
+          <Ionicons name="checkmark" size={17} color={Colors.onGold} />
+        </Button>
       </View>
       {invalid && <Text className="mt-1.5 text-[11px] text-lucrei-danger">Digite um valor entre 0 e 100, ou deixe em branco.</Text>}
     </View>

@@ -1,7 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 
+import { Text, TextInput } from '@/components/text';
+import { Button } from '@/components/button';
 import { ToastBanner, useToast } from '@/components/toast';
 import { updateShopIfoodCommission, updateShopIfoodDeliveryBySeller, type Shop } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -60,15 +62,17 @@ export function ShopIfoodCommissionField({ shop, compact = false }: { shop: Shop
     return (
       <View>
         <ToastBanner toast={toast} opacity={opacity} />
-        <View className="flex-row items-center gap-1.5 rounded-full bg-lucrei-surface py-1 pl-3 pr-1.5">
-          <Text className="text-xs font-medium text-lucrei-textMuted">Comissão iFood</Text>
+        <View
+          className="flex-row items-center gap-1.5 rounded-full border py-1 pl-3 pr-1.5"
+          style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+          <Text className="text-xs font-semibold text-lucrei-textMuted">Comissão iFood</Text>
           <TextInput
             value={rate}
             onChangeText={setRate}
             placeholder="0,00"
             placeholderTextColor={Colors.textMuted}
             keyboardType="decimal-pad"
-            className="w-14 text-xs text-lucrei-text"
+            className="w-14 text-xs font-semibold text-lucrei-text"
           />
           <Text className="text-xs text-lucrei-textMuted">%</Text>
           <Pressable
@@ -89,12 +93,12 @@ export function ShopIfoodCommissionField({ shop, compact = false }: { shop: Shop
   }
 
   return (
-    <View className="mt-2.5 border-t border-lucrei-border pt-2.5">
+    <View className="mt-3.5 border-t pt-3.5" style={{ borderColor: `${Colors.text}14` }}>
       <ToastBanner toast={toast} opacity={opacity} />
-      <Text className="mb-1.5 text-[11px] text-lucrei-textMuted">
+      <Text className="mb-1 text-xs font-semibold text-lucrei-text">
         Comissão da iFood (%) - combinada no seu contrato, não vem no pedido
       </Text>
-      <Text className="mb-1.5 text-[11px] text-lucrei-textMuted">
+      <Text className="mb-2.5 text-[11px] leading-4 text-lucrei-textMuted">
         Vale só pra pedido sincronizado dali pra frente - não recalcula pedido antigo.
       </Text>
       <View className="flex-row items-center gap-2">
@@ -104,26 +108,27 @@ export function ShopIfoodCommissionField({ shop, compact = false }: { shop: Shop
           placeholder="0,00"
           placeholderTextColor={Colors.textMuted}
           keyboardType="decimal-pad"
-          className="flex-1 rounded-lg border border-lucrei-border bg-lucrei-bg px-3 py-2 text-sm text-lucrei-text"
+          className="flex-1 rounded-xl border px-3.5 text-sm text-lucrei-text"
+          style={{ height: 38, borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}
         />
-        <Pressable
+        <Button
+          label="Salvar"
+          size="sm"
+          fullWidth={false}
           onPress={handleSave}
           disabled={!dirty || saving}
-          className="h-9 w-9 items-center justify-center rounded-lg bg-lucrei-gold"
-          style={{ opacity: !dirty || saving ? 0.4 : 1 }}>
-          {saving ? (
-            <ActivityIndicator size="small" color={Colors.onGold} />
-          ) : (
-            <Ionicons name="checkmark" size={16} color={Colors.onGold} />
-          )}
-        </Pressable>
+          loading={saving}>
+          <Ionicons name="checkmark" size={17} color={Colors.onGold} />
+        </Button>
       </View>
       {invalid && <Text className="mt-1.5 text-[11px] text-lucrei-danger">Digite um valor entre 0 e 100, ou deixe em branco.</Text>}
 
-      <View className="mt-3 flex-row items-center justify-between gap-2 border-t border-lucrei-border pt-2.5">
+      <View
+        className="mt-3.5 flex-row items-center justify-between gap-3 border-t pt-3.5"
+        style={{ borderColor: `${Colors.text}14` }}>
         <View className="flex-1">
-          <Text className="text-[11px] text-lucrei-text">Quem faz a entrega?</Text>
-          <Text className="text-[11px] text-lucrei-textMuted">
+          <Text className="text-xs font-semibold text-lucrei-text">Quem faz a entrega?</Text>
+          <Text className="mt-0.5 text-[11px] leading-4 text-lucrei-textMuted">
             {deliveryBySeller ? 'Minha loja entrega (Plano Básico) - desconta a taxa de entrega do lucro.' : 'A iFood entrega (Plano Entrega) - sem custo de entrega pra mim.'}
           </Text>
         </View>

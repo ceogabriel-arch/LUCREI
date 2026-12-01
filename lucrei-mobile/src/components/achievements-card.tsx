@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
+import { Text } from '@/components/text';
 import { claimReward, getClaimedRewardTiers, ApiError } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
 import { useAuth } from '@/lib/auth';
@@ -62,10 +64,21 @@ function TierBadge({
         borderRadius: size / 2,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: unlocked ? Colors.gold : Colors.surfaceAlt,
-        borderWidth: isNext ? 2 : 0,
-        borderColor: Colors.gold,
+        backgroundColor: unlocked ? Colors.gold : `${Colors.text}0F`,
+        // Bloqueado ganha um fio de vidro; o próximo patamar, o anel dourado.
+        borderWidth: isNext ? 2 : unlocked ? 0 : 1,
+        borderColor: isNext ? Colors.gold : `${Colors.text}1F`,
       }}>
+      {unlocked && (
+        <LinearGradient
+          colors={[Colors.goldBright, Colors.gold, Colors.goldDeep]}
+          locations={[0, 0.45, 1]}
+          start={{ x: 0.2, y: 0 }}
+          end={{ x: 0.8, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]}
+          pointerEvents="none"
+        />
+      )}
       <Ionicons
         name={unlocked ? tier.icon : 'lock-closed'}
         size={size * 0.48}
@@ -74,7 +87,7 @@ function TierBadge({
       {unlocked && (
         <View
           className="absolute -bottom-0.5 -right-0.5 items-center justify-center rounded-full"
-          style={{ width: 14, height: 14, backgroundColor: Colors.success }}>
+          style={{ width: 14, height: 14, backgroundColor: Colors.success, borderWidth: 1.5, borderColor: Colors.bg }}>
           <Ionicons name="checkmark" size={9} color="#FFFFFF" />
         </View>
       )}
@@ -98,38 +111,33 @@ function TierListItem({
   const Colors = useColors();
   return (
     <View
-      className="rounded-2xl border p-3.5"
+      className="rounded-2xl border p-4"
       style={{
-        borderColor: isNext ? Colors.gold : Colors.border,
-        backgroundColor: unlocked ? Colors.surfaceAlt : Colors.surface,
+        borderColor: isNext ? `${Colors.gold}99` : `${Colors.text}1F`,
+        backgroundColor: unlocked ? `${Colors.gold}14` : `${Colors.surfaceAlt}99`,
       }}>
       <View className="flex-row items-center gap-3">
-        <TierBadge tier={tier} unlocked={unlocked} isNext={isNext} size={38} />
+        <TierBadge tier={tier} unlocked={unlocked} isNext={isNext} size={40} />
         <View className="flex-1">
-          <Text className="text-sm font-medium text-lucrei-text">
+          <Text className="text-sm font-bold text-lucrei-text">
             {formatBRL(tier.threshold)} de lucro{tier.note ? ` ${tier.note}` : ''}
           </Text>
-          <Text className="mt-0.5 text-xs text-lucrei-textMuted">{tier.reward}</Text>
+          <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">{tier.reward}</Text>
         </View>
       </View>
-      {unlocked && (
-        <Pressable
-          onPress={claimed ? undefined : onClaim}
-          disabled={claimed}
-          className="mt-3 flex-row items-center justify-center gap-1.5 rounded-xl py-2"
-          style={{ backgroundColor: claimed ? 'transparent' : Colors.gold }}>
-          {claimed ? (
-            <>
-              <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
-              <Text className="text-xs font-medium" style={{ color: Colors.success }}>
-                Resgate enviado
-              </Text>
-            </>
-          ) : (
-            <Text className="text-xs font-semibold text-lucrei-onGold">Resgatar recompensa</Text>
-          )}
-        </Pressable>
-      )}
+      {/* Já resgatado vira só um selo (antes era o mesmo botão, desabilitado
+          e transparente - mesmo efeito, sem ação nenhuma). */}
+      {unlocked &&
+        (claimed ? (
+          <View className="mt-3 flex-row items-center justify-center gap-1.5 py-2">
+            <Ionicons name="checkmark-circle" size={14} color={Colors.success} />
+            <Text className="text-xs font-semibold" style={{ color: Colors.success }}>
+              Resgate enviado
+            </Text>
+          </View>
+        ) : (
+          <Button label="Resgatar recompensa" size="sm" onPress={onClaim} className="mt-3" />
+        ))}
     </View>
   );
 }
@@ -208,13 +216,19 @@ function ClaimFormModal({
           edges={['bottom']}
           style={{ maxHeight: '90%', ...modal.panelWidthStyle }}
           className={`${modal.panelClassName} bg-lucrei-bg`}>
-          <View className="flex-row items-center justify-between border-b border-lucrei-border px-5 py-4">
-            <View>
-              <Text className="text-base font-semibold text-lucrei-text">Resgatar recompensa</Text>
-              {tier && <Text className="text-xs text-lucrei-textMuted">{tier.reward}</Text>}
+          <View
+            className="flex-row items-center justify-between gap-3 border-b px-5 py-4"
+            style={{ borderColor: `${Colors.text}14` }}>
+            <View className="flex-1">
+              <Text className="font-display text-lg font-bold text-lucrei-text">Resgatar recompensa</Text>
+              {tier && <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">{tier.reward}</Text>}
             </View>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={Colors.textMuted} />
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-full border"
+              style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+              <Ionicons name="close" size={18} color={Colors.text} />
             </Pressable>
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerClassName="p-5">
@@ -254,17 +268,13 @@ function ClaimFormModal({
               onChangeText={(v) => setForm((f) => ({ ...f, zipCode: v }))}
               keyboardType="number-pad"
             />
-            <Pressable
+            <Button
+              label="Enviar resgate"
               onPress={handleSubmit}
               disabled={!canSubmit || submitting}
-              className="mt-2 items-center rounded-xl bg-lucrei-gold py-3.5"
-              style={{ opacity: !canSubmit || submitting ? 0.5 : 1 }}>
-              {submitting ? (
-                <ActivityIndicator color={Colors.onGold} />
-              ) : (
-                <Text className="text-sm font-semibold text-lucrei-onGold">Enviar resgate</Text>
-              )}
-            </Pressable>
+              loading={submitting}
+              className="mt-2"
+            />
           </ScrollView>
         </SafeAreaView>
       </View>
@@ -319,11 +329,15 @@ export function AchievementsCard({
       <GlassCard onPress={() => setExpanded(true)} className={compact ? '' : 'mt-4'} borderRadius={compact ? 16 : 24}>
         <View className={compact ? 'p-3' : 'p-4'}>
           <View className="flex-row items-center justify-between">
-            <View className="flex-row items-center gap-2">
-              <View className="h-7 w-7 items-center justify-center rounded-full" style={{ backgroundColor: Colors.gold }}>
-                <Ionicons name="trophy" size={14} color={Colors.onGold} />
+            <View className="flex-row items-center gap-2.5">
+              <View
+                className={`items-center justify-center rounded-full border ${compact ? 'h-7 w-7' : 'h-9 w-9'}`}
+                style={{ backgroundColor: `${Colors.gold}1F`, borderColor: `${Colors.gold}40` }}>
+                <Ionicons name="trophy" size={compact ? 13 : 16} color={Colors.gold} />
               </View>
-              <Text className="text-sm font-semibold text-lucrei-text">{compact ? 'Conquistas' : 'Conquistas Lucrei'}</Text>
+              <Text className={`font-bold text-lucrei-text ${compact ? 'text-sm' : 'font-display text-base'}`}>
+                {compact ? 'Conquistas' : 'Conquistas Lucrei'}
+              </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
           </View>
@@ -344,13 +358,13 @@ export function AchievementsCard({
             <>
               <View className="mt-4 flex-row items-center gap-2">
                 <Ionicons name={nextTier.icon} size={14} color={Colors.gold} />
-                <Text className="flex-1 text-sm font-medium text-lucrei-text" numberOfLines={compact ? 2 : 1}>
+                <Text className="flex-1 text-sm font-semibold text-lucrei-text" numberOfLines={compact ? 2 : 1}>
                   {nextTier.reward}
                 </Text>
               </View>
-              <View className="mt-2 h-2.5 overflow-hidden rounded-full bg-lucrei-bg">
+              <View className="mt-2.5 h-2 overflow-hidden rounded-full" style={{ backgroundColor: `${Colors.text}14` }}>
                 <LinearGradient
-                  colors={[Colors.goldDim, Colors.gold]}
+                  colors={[Colors.goldDeep, Colors.gold, Colors.goldBright]}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={{ width: `${progress * 100}%`, height: '100%', borderRadius: 999 }}
@@ -361,7 +375,7 @@ export function AchievementsCard({
               </Text>
             </>
           ) : (
-            <Text className="mt-4 text-sm font-medium" style={{ color: Colors.gold }}>
+            <Text className="mt-4 text-sm font-semibold" style={{ color: Colors.gold }}>
               Você desbloqueou todas as recompensas!
             </Text>
           )}
@@ -371,24 +385,34 @@ export function AchievementsCard({
       <Modal visible={expanded} animationType="slide" transparent onRequestClose={() => setExpanded(false)}>
         <View className={`flex-1 ${modal.overlayClassName} ${modal.overlayBgClassName}`}>
           <SafeAreaView edges={['bottom']} style={{ maxHeight: '85%', ...modal.panelWidthStyle }} className={`${modal.panelClassName} bg-lucrei-bg`}>
-            <View className="flex-row items-center justify-between border-b border-lucrei-border px-5 py-4">
-              <Text className="text-base font-semibold text-lucrei-text">Conquistas Lucrei</Text>
-              <Pressable onPress={() => setExpanded(false)} hitSlop={8}>
-                <Ionicons name="close" size={22} color={Colors.textMuted} />
+            <View
+              className="flex-row items-center justify-between border-b px-5 py-4"
+              style={{ borderColor: `${Colors.text}14` }}>
+              <Text className="font-display text-lg font-bold text-lucrei-text">Conquistas Lucrei</Text>
+              <Pressable
+                onPress={() => setExpanded(false)}
+                hitSlop={8}
+                className="h-9 w-9 items-center justify-center rounded-full border"
+                style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+                <Ionicons name="close" size={18} color={Colors.text} />
               </Pressable>
             </View>
             <ScrollView style={{ flexShrink: 1 }} contentContainerClassName="gap-2.5 p-5">
               <Text className="mb-1 text-xs text-lucrei-textMuted">
-                Lucro acumulado até agora: <Text style={{ color: Colors.gold }}>{formatBRL(totalProfit)}</Text>
+                Lucro acumulado até agora: <Text style={{ color: Colors.gold, fontWeight: '700' }}>{formatBRL(totalProfit)}</Text>
               </Text>
-              <View className="mb-1 flex-row items-start gap-2 rounded-xl p-3" style={{ backgroundColor: Colors.surfaceAlt }}>
+              <View
+                className="mb-1 flex-row items-start gap-2.5 rounded-2xl border p-3.5"
+                style={{ borderColor: `${Colors.text}14`, backgroundColor: `${Colors.surfaceAlt}99` }}>
                 <Ionicons name="information-circle" size={16} color={Colors.textMuted} />
                 <Text className="flex-1 text-xs leading-5 text-lucrei-textMuted">
                   Só contam pedidos feitos depois que você conectou a loja no Lucrei, e só depois que o pedido fica
                   "Concluído" no marketplace (é quando o lucro fica confirmado de verdade).
                 </Text>
               </View>
-              <View className="mb-1 flex-row items-start gap-2 rounded-xl p-3" style={{ backgroundColor: Colors.surfaceAlt }}>
+              <View
+                className="mb-1 flex-row items-start gap-2.5 rounded-2xl border p-3.5"
+                style={{ borderColor: `${Colors.text}14`, backgroundColor: `${Colors.surfaceAlt}99` }}>
                 <Ionicons name="information-circle" size={16} color={Colors.textMuted} />
                 <Text className="flex-1 text-xs leading-5 text-lucrei-textMuted">
                   Se a sincronização travar por limite do plano, seu lucro para de contar pras conquistas depois de

@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
+import { Button } from '@/components/button';
 import { TextField } from '@/components/text-field';
 import { ApiError } from '@/lib/api';
 import { finishIfoodLink, startIfoodLink, type IfoodLink } from '@/lib/ifood';
@@ -101,16 +103,24 @@ export function IfoodConnectModal({
           behavior="padding"
           style={modal.isDesktop ? { ...modal.panelWidthStyle, height: '100%', justifyContent: 'center' } : modal.panelWidthStyle}>
         <SafeAreaView edges={['bottom']} style={{ maxHeight: '90%', ...modal.panelWidthStyle }} className={`${modal.panelClassName} bg-lucrei-bg`}>
-          <View className="flex-row items-center justify-between border-b border-lucrei-border px-5 py-4">
-            <Text className="text-base font-semibold text-lucrei-text">Conectar loja iFood</Text>
-            <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Fechar">
-              <Ionicons name="close" size={22} color={Colors.textMuted} />
+          <View
+            className="flex-row items-center justify-between gap-3 border-b px-5 py-4"
+            style={{ borderColor: `${Colors.text}14` }}>
+            <Text className="flex-1 font-display text-lg font-bold text-lucrei-text">Conectar loja iFood</Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Fechar"
+              className="h-9 w-9 items-center justify-center rounded-full border"
+              style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+              <Ionicons name="close" size={18} color={Colors.text} />
             </Pressable>
           </View>
 
           <ScrollView style={{ flexShrink: 1 }} contentContainerClassName="p-6" keyboardShouldPersistTaps="handled">
-            <Text className="text-sm font-semibold text-lucrei-text">1. Digite este código no Portal do Parceiro</Text>
-            <Text className="mt-1 text-sm text-lucrei-textMuted">
+            <Text className="text-[15px] font-bold leading-5 text-lucrei-text">1. Digite este código no Portal do Parceiro</Text>
+            <Text className="mt-1.5 text-sm leading-5 text-lucrei-textMuted">
               No Portal do Parceiro iFood, vá em Integrações e toque em &quot;Ativar integração por código&quot;.
             </Text>
 
@@ -124,26 +134,34 @@ export function IfoodConnectModal({
                   onPress={handleCopy}
                   accessibilityRole="button"
                   accessibilityLabel={`Código de vínculo ${link.userCode}. Toque para copiar`}
-                  className="mt-4 flex-row items-center justify-center gap-3 rounded-2xl border border-lucrei-border bg-lucrei-surface py-4">
-                  <Text className="text-2xl font-bold tracking-widest text-lucrei-text">{link.userCode}</Text>
-                  <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={18} color={copied ? Colors.success : Colors.gold} />
+                  className="mt-4 flex-row items-center justify-center gap-3 rounded-2xl border py-5"
+                  style={{ borderColor: `${Colors.gold}59`, backgroundColor: `${Colors.gold}14` }}>
+                  <Text className="font-display text-[28px] font-bold leading-9 tracking-widest text-lucrei-text">
+                    {link.userCode}
+                  </Text>
+                  <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={20} color={copied ? Colors.success : Colors.gold} />
                 </Pressable>
-                <Text className="mt-2 text-center text-xs text-lucrei-textMuted">
+                <Text className="mt-2.5 text-center text-xs text-lucrei-textMuted">
                   Vale {Math.round(link.expiresIn / 60)} minutos.{' '}
                   <Text onPress={generateLink} className="text-xs font-semibold text-lucrei-gold">
                     Gerar outro
                   </Text>
                 </Text>
 
-                <Pressable
+                {/* outline (não o dourado cheio): a ação principal deste modal
+                    é o "Conectar" lá embaixo - um dourado cheio só por modal. */}
+                <Button
+                  label="Abrir Portal do Parceiro"
+                  icon="open-outline"
+                  variant="outline"
                   onPress={() => Linking.openURL(link.verificationUrl)}
-                  className="mt-4 flex-row items-center justify-center gap-2 rounded-xl bg-lucrei-gold py-3.5">
-                  <Ionicons name="open-outline" size={16} color={Colors.onGold} />
-                  <Text className="text-sm font-semibold text-lucrei-onGold">Abrir Portal do Parceiro</Text>
-                </Pressable>
+                  className="mt-4"
+                />
 
-                <Text className="mt-6 text-sm font-semibold text-lucrei-text">2. Cole o código de autorização</Text>
-                <Text className="mb-3 mt-1 text-sm text-lucrei-textMuted">
+                <View className="mt-6 border-t pt-6" style={{ borderColor: `${Colors.text}14` }}>
+                  <Text className="text-[15px] font-bold leading-5 text-lucrei-text">2. Cole o código de autorização</Text>
+                </View>
+                <Text className="mb-3 mt-1.5 text-sm leading-5 text-lucrei-textMuted">
                   Depois de autorizar, o portal mostra um código de autorização. Ele vale 5 minutos.
                 </Text>
                 <TextField
@@ -157,26 +175,24 @@ export function IfoodConnectModal({
                   onSubmitEditing={handleConnect}
                 />
 
-                <Pressable
+                <Button
+                  label="Conectar"
+                  size="lg"
                   onPress={handleConnect}
                   disabled={submitting || !authorizationCode.trim()}
-                  className="items-center rounded-xl bg-lucrei-gold py-3.5"
-                  style={{ opacity: submitting || !authorizationCode.trim() ? 0.6 : 1 }}>
-                  {submitting ? (
-                    <ActivityIndicator color={Colors.onGold} />
-                  ) : (
-                    <Text className="text-sm font-semibold text-lucrei-onGold">Conectar</Text>
-                  )}
-                </Pressable>
+                  loading={submitting}
+                />
               </>
             ) : (
               // Sem esse botão, falha ao gerar o código deixava só a mensagem
               // de erro, sem saída além de fechar e abrir de novo.
-              <Pressable
+              <Button
+                label="Tentar novamente"
+                icon="refresh"
+                variant="secondary"
                 onPress={generateLink}
-                className="mt-4 items-center rounded-xl border border-lucrei-border bg-lucrei-surface py-3.5">
-                <Text className="text-sm font-semibold text-lucrei-text">Tentar novamente</Text>
-              </Pressable>
+                className="mt-4"
+              />
             )}
 
             {error ? <Text className="mt-4 text-center text-sm text-lucrei-danger">{error}</Text> : null}

@@ -1,11 +1,15 @@
-import { Text, View } from 'react-native';
-import Svg, { Circle, G } from 'react-native-svg';
+import { useId } from 'react';
+import { View } from 'react-native';
+import Svg, { Circle, Defs, G, LinearGradient, Stop } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import type { Summary } from '@/lib/api';
 import { formatBRL } from '@/lib/format';
 import { useColors } from '@/lib/theme';
 
-type Segment = { label: string; value: number; color: string };
+// colorEnd (opcional): o segmento vira um degradê color -> colorEnd em vez
+// de cor chapada (usado no anel de faturamento, que é um dourado só).
+type Segment = { label: string; value: number; color: string; colorEnd?: string };
 
 function DonutRing({
   segments,
@@ -26,14 +30,41 @@ function DonutRing({
   total: number;
 }) {
   const Colors = useColors();
+  // Um id por instância pros degradês do SVG, sem ":" (ver sparkline.tsx).
+  const gradientId = useId().replace(/[^a-zA-Z0-9]/g, '');
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
+  // Respiro fino entre fatias vizinhas (só no desenho - cada fatia continua
+  // começando exatamente onde a conta manda, só termina 2px antes). Anel de
+  // uma fatia só não ganha respiro, senão o 100% ficaria com uma falha.
+  const visibleCount = segments.filter((seg) => seg.value > 0).length;
+  const gap = visibleCount > 1 ? 2 : 0;
 
   let cumulative = 0;
   return (
     <Svg width={size} height={size}>
+      <Defs>
+        {segments.map((seg, i) =>
+          seg.colorEnd ? (
+            <LinearGradient key={i} id={`${gradientId}s${i}`} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={seg.color} stopOpacity={1} />
+              <Stop offset="1" stopColor={seg.colorEnd} stopOpacity={1} />
+            </LinearGradient>
+          ) : null
+        )}
+      </Defs>
       <G rotation={-90} originX={size / 2} originY={size / 2}>
-        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={Colors.surfaceAlt} strokeWidth={strokeWidth} fill="none" />
+        {/* Trilho translúcido (não a cor sólida de superfície) - o anel fica
+            em cima de card de vidro, e um trilho opaco "furava" o vidro. */}
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={Colors.text}
+          strokeOpacity={0.09}
+          strokeWidth={strokeWidth}
+          fill="none"
+        />
         {total > 0 &&
           segments.map((seg, i) => {
             const value = Math.max(seg.value, 0);
@@ -41,15 +72,16 @@ function DonutRing({
             const dash = (value / total) * circumference;
             const offset = -cumulative;
             cumulative += dash;
+            const drawn = dash > gap * 2 ? dash - gap : dash;
             return (
               <Circle
                 key={i}
                 cx={size / 2}
                 cy={size / 2}
                 r={radius}
-                stroke={seg.color}
+                stroke={seg.colorEnd ? `url(#${gradientId}s${i})` : seg.color}
                 strokeWidth={strokeWidth}
-                strokeDasharray={`${dash} ${circumference - dash}`}
+                strokeDasharray={`${drawn} ${circumference - drawn}`}
                 strokeDashoffset={offset}
                 fill="none"
               />
@@ -70,13 +102,13 @@ export function RevenueRing({ revenue, size = 96, strokeWidth = 14 }: { revenue:
   return (
     <View className="items-center">
       <DonutRing
-        segments={[{ label: 'Faturamento', value: revenue, color: Colors.gold }]}
+        segments={[{ label: 'Faturamento', value: revenue, color: Colors.goldBright, colorEnd: Colors.goldDeep }]}
         size={size}
         strokeWidth={strokeWidth}
         total={revenue}
       />
-      <Text className="mt-2 text-base font-bold text-lucrei-text">{formatBRL(revenue)}</Text>
-      <Text className="text-[10px] text-lucrei-textMuted">faturamento</Text>
+      <Text className="mt-2.5 text-base font-bold text-lucrei-text">{formatBRL(revenue)}</Text>
+      <Text className="mt-0.5 text-[10px] font-semibold uppercase tracking-widest text-lucrei-textMuted">faturamento</Text>
     </View>
   );
 }
@@ -117,9 +149,9 @@ export function ProfitBreakdownDonut({
     if (summary.revenue <= 0) return null;
     return (
       <View className="items-center">
-        <DonutRing segments={[{ label: 'Sem dado', value: 1, color: Colors.border }]} size={size} strokeWidth={strokeWidth} total={1} />
+        <DonutRing segments={[{ label: 'Sem dado', value: 1, color: `${Colors.text}1F` }]} size={size} strokeWidth={strokeWidth} total={1} />
         {legend && (
-          <Text className="mt-3 max-w-[140px] text-center text-xs text-lucrei-textMuted">
+          <Text className="mt-3 max-w-[140px] text-center text-xs leading-4 text-lucrei-textMuted">
             Sem custo cadastrado pra calcular ainda
           </Text>
         )}
@@ -131,11 +163,11 @@ export function ProfitBreakdownDonut({
     <View className="items-center">
       <DonutRing segments={segments} size={size} strokeWidth={strokeWidth} total={summary.revenue} />
       {legend && (
-        <View className="mt-3 gap-1">
+        <View className="mt-3 gap-1.5">
           {visible.map((s) => (
-            <View key={s.label} className="flex-row items-center gap-1.5">
-              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: s.color }} />
-              <Text className="text-xs text-lucrei-textMuted">
+            <View key={s.label} className="flex-row items-center gap-2">
+              <View style={{ width: 8, height: 8, borderRadius: 3, backgroundColor: s.color }} />
+              <Text className="text-xs font-medium text-lucrei-textMuted">
                 {s.label} · {formatBRL(s.value)}
               </Text>
             </View>

@@ -4,17 +4,20 @@ import * as Notifications from 'expo-notifications';
 import * as Sentry from '@sentry/react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
+import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 
+import { Text } from '@/components/text';
 import AppTabs from '@/components/app-tabs';
 import { AlertHost } from '@/components/alert-host';
 import { DesktopShell } from '@/components/desktop-shell';
 import { LoginScreen } from '@/components/login-screen';
 import { SignupScreen } from '@/components/signup-screen';
 import { DarkColors, DarkCssVars, LightCssVars } from '@/constants/theme';
+import { APP_FONTS } from '@/constants/typography';
 import { savePushToken } from '@/lib/api';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { DataRefreshProvider, useDataRefresh } from '@/lib/data-refresh';
@@ -204,6 +207,14 @@ function ThemedNavigation() {
 }
 
 function RootLayout() {
+  // Fontes da marca (ver components/text.tsx). A splash continua na tela
+  // enquanto carregam (preventAutoHideAsync lá em cima; quem esconde é o
+  // RootNavigator, que só monta depois daqui) - evita o texto piscar da
+  // fonte do sistema pra fonte certa. Se o carregamento falhar, segue com a
+  // fonte do sistema em vez de travar o app numa tela vazia.
+  const [fontsLoaded, fontError] = useFonts(APP_FONTS);
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <KeyboardProvider>
       <AppThemeProvider>

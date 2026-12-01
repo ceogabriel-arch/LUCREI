@@ -2,8 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { BlurredValue } from '@/components/blurred-value';
 import { useAppTheme } from '@/lib/theme';
 
@@ -29,6 +30,8 @@ type StatTileProps = {
   forecastLabel?: string;
 };
 
+const RADIUS = 16;
+
 export function StatTile({
   label,
   value,
@@ -53,7 +56,7 @@ export function StatTile({
       // o próximo card do grid (que vem depois no HTML) pinta por cima
       // dela, cortando/bagunçando visualmente quem passa o mouse.
       // Borda clara (não a cinza padrão) lê como "borda de vidro".
-      style={{ overflow: 'visible', zIndex: showTooltip ? 30 : 1, borderColor: `${Colors.text}26` }}>
+      style={{ overflow: 'visible', zIndex: showTooltip ? 30 : 1, borderColor: `${Colors.text}1F` }}>
       {/* Vidro fosco de verdade (desfoca o que está atrás) em vez de só uma
           cor semi-transparente (tentativa anterior não dava pra notar) -
           BlurView próprio (não o View de fora, que precisa de overflow
@@ -61,12 +64,29 @@ export function StatTile({
           sheen diagonal por cima é o brilho/reflexo que faz ler como vidro
           de verdade, não só "card desfocado" (reportado ao vivo que ainda
           não tinha ficado com essa cara). */}
-      <BlurView intensity={30} tint={scheme} style={[StyleSheet.absoluteFill, { borderRadius: 16, overflow: 'hidden' }]} />
+      <BlurView intensity={30} tint={scheme} style={[StyleSheet.absoluteFill, { borderRadius: RADIUS, overflow: 'hidden' }]} />
+      {/* Mesmas camadas do GlassCard (tinta da superfície + reflexo + fio de
+          luz em cima), só que cada uma com o próprio raio em vez de um
+          overflow hidden no card - ver comentário acima sobre a dica. */}
       <LinearGradient
-        colors={['#FFFFFF26', '#FFFFFF00']}
+        colors={[`${Colors.surfaceAlt}73`, `${Colors.surface}66`]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[StyleSheet.absoluteFill, { borderRadius: RADIUS }]}
+        pointerEvents="none"
+      />
+      <LinearGradient
+        colors={scheme === 'dark' ? ['#FFFFFF1F', '#FFFFFF00'] : ['#FFFFFF99', '#FFFFFF00']}
         start={{ x: 0, y: 0 }}
         end={{ x: 0.7, y: 0.9 }}
-        style={[StyleSheet.absoluteFill, { borderRadius: 16 }]}
+        style={[StyleSheet.absoluteFill, { borderRadius: RADIUS }]}
+        pointerEvents="none"
+      />
+      <LinearGradient
+        colors={['#FFFFFF00', scheme === 'dark' ? '#FFFFFF47' : '#FFFFFFE6', '#FFFFFF00']}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={{ position: 'absolute', top: 0, left: RADIUS, right: RADIUS, height: 1 }}
         pointerEvents="none"
       />
       {helpText && (
@@ -84,11 +104,15 @@ export function StatTile({
             onHoverIn={Platform.OS === 'web' ? () => setShowTooltip(true) : undefined}
             onHoverOut={Platform.OS === 'web' ? () => setShowTooltip(false) : undefined}
             hitSlop={8}>
-            <Ionicons name="help-circle-outline" size={large ? 18 : 15} color={Colors.textMuted} />
+            <Ionicons
+              name="help-circle-outline"
+              size={large ? 18 : 15}
+              color={showTooltip ? Colors.gold : Colors.textMuted}
+            />
           </Pressable>
           {showTooltip && (
             <View
-              className={`absolute rounded-xl border border-lucrei-border bg-lucrei-bg ${large ? 'w-64 p-3.5' : 'w-40 p-2.5'}`}
+              className={`absolute rounded-2xl border bg-lucrei-bg ${large ? 'w-64 p-3.5' : 'w-40 p-2.5'}`}
               // Acima do card inteiro, não por cima do valor - por cima
               // sobrepondo (top-7) dependia da dica cobrir o card sem sobrar
               // nada, e no web a caixa não ficava opaca o bastante: o texto
@@ -105,6 +129,7 @@ export function StatTile({
                 left: '50%',
                 marginLeft: large ? -128 : -80,
                 zIndex: 40,
+                borderColor: `${Colors.gold}59`,
                 shadowColor: '#000',
                 shadowOpacity: 0.35,
                 shadowRadius: 10,
@@ -118,7 +143,14 @@ export function StatTile({
           )}
         </>
       )}
-      <Text className={`pr-4 text-lucrei-textMuted ${large ? 'text-sm' : 'text-xs'}`} numberOfLines={1}>
+      {/* Rótulo em caixa alta e espaçado (padrão "rótulo + valor" do guia).
+          Altura de linha fixa igual à de antes (16/20px): a posição da dica
+          acima depende da altura do card não mudar. */}
+      <Text
+        className={`pr-4 font-semibold uppercase text-lucrei-textMuted ${
+          large ? 'text-xs leading-5 tracking-widest' : 'text-[10px] leading-4 tracking-wider'
+        }`}
+        numberOfLines={1}>
         {label}
       </Text>
       {blurred ? (
@@ -127,7 +159,7 @@ export function StatTile({
         </View>
       ) : (
         <Text
-          className={`font-semibold text-lucrei-text ${large ? 'mt-2.5 text-3xl' : 'mt-1.5 text-lg'}`}
+          className={`font-bold text-lucrei-text ${large ? 'mt-2.5 text-3xl' : 'mt-1.5 text-lg'}`}
           numberOfLines={1}>
           {value}
         </Text>
@@ -139,13 +171,13 @@ export function StatTile({
             size={large ? 14 : 11}
             color={deltaColor}
           />
-          <Text className={large ? 'text-sm' : 'text-xs'} style={{ color: deltaColor }}>
+          <Text className={`font-semibold ${large ? 'text-sm' : 'text-xs'}`} style={{ color: deltaColor }}>
             {deltaLabel}
           </Text>
         </View>
       ) : null}
       {forecastLabel && !blurred ? (
-        <Text className={`text-lucrei-textMuted ${large ? 'mt-2 text-sm' : 'mt-1 text-xs'}`} numberOfLines={1}>
+        <Text className={`font-medium text-lucrei-textMuted ${large ? 'mt-2 text-sm' : 'mt-1 text-xs'}`} numberOfLines={1}>
           {forecastLabel}
         </Text>
       ) : null}

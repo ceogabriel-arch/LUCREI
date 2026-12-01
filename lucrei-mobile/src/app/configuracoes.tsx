@@ -2,21 +2,22 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   BackHandler,
   Linking,
   Platform,
   Pressable,
   ScrollView,
-  Text,
-  TextInput,
   View,
 } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Text, TextInput } from '@/components/text';
+import { Button } from '@/components/button';
 import { GlassCard } from '@/components/glass-card';
 import { MarketplaceBadge } from '@/components/marketplace-badge';
+import { PageHeader, SectionTitle } from '@/components/page-header';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ToastBanner, useToast } from '@/components/toast';
 import { ShopIfoodCommissionField } from '@/components/shop-ifood-commission-field';
@@ -34,6 +35,15 @@ import { useAppTheme, useColors, type ThemePreference } from '@/lib/theme';
 const SUPPORT_EMAIL = 'suporte@lucreiapp.com';
 // Formato wa.me: código do país (55) + DDD + número, só dígitos.
 const SUPPORT_WHATSAPP = '5511968575255';
+
+// Campo de formulário padrão dos modais desta tela (ver DESIGN.md): rótulo
+// pequeno em caixa alta e input de vidro. Só aparência - cada campo continua
+// com o próprio value/onChangeText.
+const FIELD_LABEL_CLASS = 'mb-2 text-xs font-semibold uppercase tracking-wider text-lucrei-textMuted';
+const FIELD_INPUT_CLASS = 'rounded-2xl border px-4 text-sm text-lucrei-text';
+function fieldInputStyle(Colors: ReturnType<typeof useColors>) {
+  return { height: 48, borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` };
+}
 
 const FAQ_ITEMS: { question: string; answer: string }[] = [
   {
@@ -95,35 +105,42 @@ function HelpSection() {
       <Text className="mb-4 text-sm leading-5 text-lucrei-textMuted">
         Dúvidas mais comuns. Se não encontrar o que precisa, fale direto com a gente.
       </Text>
-      <View className="gap-2.5">
+      <GlassCard borderRadius={16}>
         {FAQ_ITEMS.map((item, index) => {
           const open = openFaq === index;
           return (
             <Pressable
               key={item.question}
               onPress={() => setOpenFaq(open ? null : index)}
-              className="rounded-xl border border-lucrei-border bg-lucrei-surface p-4">
-              <View className="flex-row items-center justify-between gap-2">
-                <Text className="flex-1 text-sm font-medium text-lucrei-text">{item.question}</Text>
-                <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textMuted} />
+              className="px-4 py-3.5"
+              style={index > 0 ? { borderTopWidth: 1, borderTopColor: `${Colors.text}14` } : undefined}>
+              <View className="flex-row items-center justify-between gap-3">
+                <Text className={`flex-1 text-sm leading-5 text-lucrei-text ${open ? 'font-bold' : 'font-semibold'}`}>
+                  {item.question}
+                </Text>
+                <View
+                  className="h-7 w-7 items-center justify-center rounded-full"
+                  style={{ backgroundColor: open ? `${Colors.gold}26` : `${Colors.surfaceAlt}99` }}>
+                  <Ionicons
+                    name={open ? 'chevron-up' : 'chevron-down'}
+                    size={15}
+                    color={open ? Colors.gold : Colors.textMuted}
+                  />
+                </View>
               </View>
-              {open && <Text className="mt-2 text-xs leading-5 text-lucrei-textMuted">{item.answer}</Text>}
+              {open && <Text className="mt-2.5 text-[13px] leading-5 text-lucrei-textMuted">{item.answer}</Text>}
             </Pressable>
           );
         })}
-      </View>
-      <Pressable
-        onPress={openWhatsApp}
-        className="mt-5 flex-row items-center justify-center gap-2 rounded-xl bg-lucrei-gold py-3">
-        <Ionicons name="logo-whatsapp" size={16} color={Colors.onGold} />
-        <Text className="text-sm font-semibold text-lucrei-onGold">Falar no WhatsApp</Text>
-      </Pressable>
-      <Pressable
+      </GlassCard>
+      <Button label="Falar no WhatsApp" icon="logo-whatsapp" onPress={openWhatsApp} className="mt-5" />
+      <Button
+        label="Ou por e-mail"
+        icon="mail-outline"
+        variant="secondary"
         onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}
-        className="mt-2.5 flex-row items-center justify-center gap-2 rounded-xl border border-lucrei-border py-3">
-        <Ionicons name="mail-outline" size={16} color={Colors.textMuted} />
-        <Text className="text-sm font-medium text-lucrei-textMuted">Ou por e-mail</Text>
-      </Pressable>
+        className="mt-2.5"
+      />
     </View>
   );
 }
@@ -175,43 +192,66 @@ function PlanSection({ user }: { user: AuthUser }) {
     }
   }
 
+  // Cor do selo de status: verde = em dia, vermelho = pagamento pendente;
+  // teste e cancelado ficam neutros (dourado nunca é cor de status).
+  const statusColor =
+    user.subscriptionStatus === 'active'
+      ? Colors.success
+      : user.subscriptionStatus === 'past_due'
+        ? Colors.danger
+        : Colors.textMuted;
+  const upgradeLabel = user.plan ? 'Fazer upgrade' : 'Ver planos';
+  const cancelLabel = isTrialing ? 'Encerrar teste' : 'Cancelar plano';
+
   return (
-    <GlassCard className="mt-4 p-4" borderRadius={16}>
-      <View className="flex-row items-center justify-between">
-        <Text className="text-base font-semibold text-lucrei-text">
-          {user.plan ? `Plano ${user.plan.name}` : 'Nenhum plano ativo'}
-        </Text>
-        <View className="rounded-full px-2 py-0.5" style={{ backgroundColor: Colors.surfaceAlt }}>
-          <Text className="text-[10px] font-medium text-lucrei-textMuted">{STATUS_LABEL[user.subscriptionStatus]}</Text>
+    <GlassCard className="mt-3 p-5" tone="gold">
+      <View className="flex-row items-center gap-3">
+        <View
+          className="h-11 w-11 items-center justify-center rounded-2xl"
+          style={{ backgroundColor: `${Colors.gold}26` }}>
+          <Ionicons name="diamond-outline" size={20} color={Colors.gold} />
+        </View>
+        <View className="flex-1">
+          <Text className="font-display text-lg font-bold leading-6 text-lucrei-text">
+            {user.plan ? `Plano ${user.plan.name}` : 'Nenhum plano ativo'}
+          </Text>
+          {user.subscriptionStatus === 'trialing' && user.trialEndsAt && (
+            <Text className="mt-0.5 text-xs text-lucrei-textMuted">
+              Teste grátis até {dateFormatter.format(new Date(user.trialEndsAt))}
+            </Text>
+          )}
+        </View>
+        <View
+          className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1"
+          style={{ backgroundColor: `${statusColor}24` }}>
+          <View className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: statusColor }} />
+          <Text className="text-[11px] font-bold" style={{ color: statusColor }}>
+            {STATUS_LABEL[user.subscriptionStatus]}
+          </Text>
         </View>
       </View>
 
-      {user.subscriptionStatus === 'trialing' && user.trialEndsAt && (
-        <Text className="mt-1 text-xs text-lucrei-textMuted">
-          Teste grátis até {dateFormatter.format(new Date(user.trialEndsAt))}
-        </Text>
-      )}
-
-      <View className="mt-3 flex-row gap-2.5">
-        <Pressable
-          onPress={() => router.push('/planos')}
-          className="flex-1 items-center rounded-xl bg-lucrei-gold py-2.5">
-          <Text className="text-sm font-semibold text-lucrei-onGold">{user.plan ? 'Fazer upgrade' : 'Ver planos'}</Text>
-        </Pressable>
+      {/* Rótulos como filho do Button (sem numberOfLines): em tela estreita
+          os dois botões lado a lado ficam apertados, e quebrar em duas
+          linhas é melhor que cortar o texto com "...". */}
+      <View className="mt-4 flex-row gap-2.5">
+        <Button label={upgradeLabel} onPress={() => router.push('/planos')} className="flex-1">
+          <Text className="shrink text-center text-sm font-bold leading-[18px]" style={{ color: Colors.onGold }}>
+            {upgradeLabel}
+          </Text>
+        </Button>
         {user.plan && !isCanceled && (
-          <Pressable
+          <Button
+            label={cancelLabel}
+            variant="danger"
             onPress={confirmCancel}
             disabled={canceling}
-            className="flex-1 items-center rounded-xl border border-lucrei-border py-2.5"
-            style={{ opacity: canceling ? 0.5 : 1 }}>
-            {canceling ? (
-              <ActivityIndicator size="small" color={Colors.danger} />
-            ) : (
-              <Text className="text-sm font-semibold text-lucrei-danger">
-                {isTrialing ? 'Encerrar teste' : 'Cancelar plano'}
-              </Text>
-            )}
-          </Pressable>
+            loading={canceling}
+            className="flex-1">
+            <Text className="shrink text-center text-sm font-bold leading-[18px]" style={{ color: Colors.danger }}>
+              {cancelLabel}
+            </Text>
+          </Button>
         )}
       </View>
     </GlassCard>
@@ -274,10 +314,16 @@ function SettingsModal({
         behavior="padding"
         style={modal.isDesktop ? { ...panelWidthStyle, height: '100%', justifyContent: 'center' } : panelWidthStyle}>
         <SafeAreaView edges={['bottom']} style={{ maxHeight: '85%', ...panelWidthStyle }} className={`${modal.panelClassName} bg-lucrei-bg`}>
-          <View className="flex-row items-center justify-between border-b border-lucrei-border px-5 py-4">
-            <Text className="text-base font-semibold text-lucrei-text">{title}</Text>
-            <Pressable onPress={onClose} hitSlop={8}>
-              <Ionicons name="close" size={22} color={Colors.textMuted} />
+          <View
+            className="flex-row items-center justify-between gap-3 border-b px-5 py-4"
+            style={{ borderColor: `${Colors.text}14` }}>
+            <Text className="flex-1 font-display text-lg font-bold text-lucrei-text">{title}</Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-full border"
+              style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+              <Ionicons name="close" size={18} color={Colors.text} />
             </Pressable>
           </View>
           <ScrollView style={{ flexShrink: 1 }} contentContainerClassName="p-5">
@@ -289,16 +335,31 @@ function SettingsModal({
   );
 }
 
-function MenuRow({ icon, label, onPress }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+// Linha de menu dentro de um GlassCard de grupo. `last` tira a divisória da
+// última linha do grupo.
+function MenuRow({
+  icon,
+  label,
+  onPress,
+  last = false,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onPress: () => void;
+  last?: boolean;
+}) {
   const Colors = useColors();
   return (
     <Pressable
       onPress={onPress}
-      className="mt-3 flex-row items-center gap-3 rounded-2xl border border-lucrei-border bg-lucrei-surface p-4">
-      <View className="h-9 w-9 items-center justify-center rounded-full bg-lucrei-surfaceAlt">
-        <Ionicons name={icon} size={16} color={Colors.gold} />
+      className="flex-row items-center gap-3 px-4"
+      style={{ minHeight: 60, borderBottomWidth: last ? 0 : 1, borderBottomColor: `${Colors.text}14` }}>
+      <View
+        className="h-9 w-9 items-center justify-center rounded-xl"
+        style={{ backgroundColor: `${Colors.gold}1F` }}>
+        <Ionicons name={icon} size={17} color={Colors.gold} />
       </View>
-      <Text className="flex-1 text-sm font-medium text-lucrei-text">{label}</Text>
+      <Text className="flex-1 text-sm font-semibold text-lucrei-text">{label}</Text>
       <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
     </Pressable>
   );
@@ -328,24 +389,17 @@ function NameField() {
   return (
     <View>
       <ToastBanner toast={toast} opacity={opacity} />
-      <Text className="mb-1.5 text-xs text-lucrei-textMuted">Nome</Text>
+      <Text className={FIELD_LABEL_CLASS}>Nome</Text>
       <View className="flex-row items-center gap-2">
         <TextInput
           value={name}
           onChangeText={setName}
-          className="flex-1 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
+          className={`flex-1 ${FIELD_INPUT_CLASS}`}
+          style={fieldInputStyle(Colors)}
         />
-        <Pressable
-          onPress={handleSave}
-          disabled={!dirty || saving}
-          className="h-11 w-11 items-center justify-center rounded-xl bg-lucrei-gold"
-          style={{ opacity: !dirty || saving ? 0.4 : 1 }}>
-          {saving ? (
-            <ActivityIndicator size="small" color={Colors.onGold} />
-          ) : (
-            <Ionicons name="checkmark" size={18} color={Colors.onGold} />
-          )}
-        </Pressable>
+        <Button label="Salvar" fullWidth={false} onPress={handleSave} disabled={!dirty || saving} loading={saving}>
+          <Ionicons name="checkmark" size={20} color={Colors.onGold} />
+        </Button>
       </View>
       {state.status === 'authenticated' && (
         <Text className="mt-3 text-xs text-lucrei-textMuted">{state.user.email}</Text>
@@ -410,7 +464,7 @@ function DailyGoalField() {
         Quando o lucro do dia (somando todas as suas lojas) bater esse valor, você recebe uma notificação. Deixe em
         branco pra desligar.
       </Text>
-      <Text className="mb-1.5 text-xs text-lucrei-textMuted">Meta diária de lucro (R$)</Text>
+      <Text className={FIELD_LABEL_CLASS}>Meta diária de lucro (R$)</Text>
       <View className="flex-row items-center gap-2">
         <TextInput
           value={goal}
@@ -419,19 +473,17 @@ function DailyGoalField() {
           placeholderTextColor={Colors.textMuted}
           keyboardType="decimal-pad"
           editable={!loadingSuggestion}
-          className="flex-1 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
+          className={`flex-1 ${FIELD_INPUT_CLASS}`}
+          style={fieldInputStyle(Colors)}
         />
-        <Pressable
+        <Button
+          label="Salvar"
+          fullWidth={false}
           onPress={handleSave}
           disabled={!dirty || saving || loadingSuggestion}
-          className="h-11 w-11 items-center justify-center rounded-xl bg-lucrei-gold"
-          style={{ opacity: !dirty || saving || loadingSuggestion ? 0.4 : 1 }}>
-          {saving ? (
-            <ActivityIndicator size="small" color={Colors.onGold} />
-          ) : (
-            <Ionicons name="checkmark" size={18} color={Colors.onGold} />
-          )}
-        </Pressable>
+          loading={saving}>
+          <Ionicons name="checkmark" size={20} color={Colors.onGold} />
+        </Button>
       </View>
       {invalid && <Text className="mt-2 text-xs text-lucrei-danger">Digite um valor válido ou deixe em branco.</Text>}
     </View>
@@ -482,10 +534,11 @@ function PasswordSection() {
           placeholder="Senha atual"
           placeholderTextColor={Colors.textMuted}
           secureTextEntry
-          className="mb-2.5 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
+          className={`mb-2.5 ${FIELD_INPUT_CLASS}`}
+          style={fieldInputStyle(Colors)}
         />
       ) : (
-        <Text className="mb-2.5 text-xs text-lucrei-textMuted">
+        <Text className="mb-3 text-[13px] leading-5 text-lucrei-textMuted">
           Sua conta usa login com Google e ainda não tem senha - defina uma abaixo.
         </Text>
       )}
@@ -495,7 +548,8 @@ function PasswordSection() {
         placeholder="Nova senha (mín. 6 caracteres)"
         placeholderTextColor={Colors.textMuted}
         secureTextEntry
-        className="mb-2.5 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
+        className={`mb-2.5 ${FIELD_INPUT_CLASS}`}
+        style={fieldInputStyle(Colors)}
       />
       <TextInput
         value={confirmPassword}
@@ -503,19 +557,10 @@ function PasswordSection() {
         placeholder="Confirmar nova senha"
         placeholderTextColor={Colors.textMuted}
         secureTextEntry
-        className="mb-3 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
+        className={`mb-4 ${FIELD_INPUT_CLASS}`}
+        style={fieldInputStyle(Colors)}
       />
-      <Pressable
-        onPress={handleSave}
-        disabled={!canSave || saving}
-        className="items-center rounded-xl bg-lucrei-gold py-3"
-        style={{ opacity: !canSave || saving ? 0.4 : 1 }}>
-        {saving ? (
-          <ActivityIndicator size="small" color={Colors.onGold} />
-        ) : (
-          <Text className="text-sm font-semibold text-lucrei-onGold">Salvar nova senha</Text>
-        )}
-      </Pressable>
+      <Button label="Salvar nova senha" onPress={handleSave} disabled={!canSave || saving} loading={saving} />
     </View>
   );
 }
@@ -551,39 +596,32 @@ function ShopRow({ shop, onDisconnected }: { shop: Shop; onDisconnected: () => v
   }
 
   return (
-    <View className="rounded-xl border border-lucrei-border bg-lucrei-surface p-3.5">
+    <GlassCard className="p-4" borderRadius={16}>
       <View className="flex-row items-center justify-between gap-3">
-        <View className="flex-1 flex-row items-center gap-2.5">
-          <MarketplaceBadge provider={shop.provider} size={24} />
+        <View className="flex-1 flex-row items-center gap-3">
+          <MarketplaceBadge provider={shop.provider} size={28} />
           <View className="flex-1">
-            <Text className="text-sm text-lucrei-text" numberOfLines={1}>
+            <Text className="text-sm font-semibold text-lucrei-text" numberOfLines={1}>
               {shop.shopName}
             </Text>
-            <Text className="text-[11px] text-lucrei-textMuted">{marketplaceLabel(shop.provider)}</Text>
+            <Text className="mt-0.5 text-[11px] text-lucrei-textMuted">{marketplaceLabel(shop.provider)}</Text>
           </View>
         </View>
-        <View className="flex-row items-center gap-3">
+        <View
+          className="flex-row items-center gap-1.5 rounded-full px-2.5 py-1"
+          style={{ backgroundColor: active ? `${Colors.success}24` : `${Colors.textMuted}24` }}>
           <View
-            className="rounded-full px-2 py-0.5"
-            style={{ backgroundColor: active ? Colors.gold : Colors.surfaceAlt }}>
-            <Text className="text-[10px] font-medium" style={{ color: active ? Colors.onGold : Colors.textMuted }}>
-              {active ? 'Ativa' : 'Desconectada'}
-            </Text>
-          </View>
-          {active && (
-            <Pressable onPress={confirmDisconnect} disabled={disconnecting} hitSlop={8}>
-              {disconnecting ? (
-                <ActivityIndicator size="small" color={Colors.danger} />
-              ) : (
-                <Text className="text-xs font-medium text-lucrei-danger">Desconectar</Text>
-              )}
-            </Pressable>
-          )}
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: active ? Colors.success : Colors.textMuted }}
+          />
+          <Text className="text-[11px] font-bold" style={{ color: active ? Colors.success : Colors.textMuted }}>
+            {active ? 'Ativa' : 'Desconectada'}
+          </Text>
         </View>
       </View>
 
       {!active && (
-        <Text className="mt-2 text-xs text-lucrei-textMuted">
+        <Text className="mt-3 text-xs leading-[18px] text-lucrei-textMuted">
           Desconectada em {shop.disconnectedAt ? dateFormatter.format(new Date(shop.disconnectedAt)) : '—'}. Seus
           dados ficam guardados — conecte de novo na tela Início quando quiser.
         </Text>
@@ -591,7 +629,21 @@ function ShopRow({ shop, onDisconnected }: { shop: Shop; onDisconnected: () => v
 
       {active && <ShopTaxRateField shop={shop} />}
       {active && shop.provider === 'ifood' && <ShopIfoodCommissionField shop={shop} />}
-    </View>
+
+      {active && (
+        <View className="mt-3.5 flex-row justify-end border-t pt-3.5" style={{ borderColor: `${Colors.text}14` }}>
+          <Button
+            label="Desconectar"
+            variant="danger"
+            size="sm"
+            fullWidth={false}
+            onPress={confirmDisconnect}
+            disabled={disconnecting}
+            loading={disconnecting}
+          />
+        </View>
+      )}
+    </GlassCard>
   );
 }
 
@@ -600,7 +652,7 @@ function ShopsList() {
   return shops.length === 0 ? (
     <Text className="text-sm text-lucrei-textMuted">Nenhuma loja conectada ainda.</Text>
   ) : (
-    <View className="gap-2.5">
+    <View className="gap-3">
       {shops.map((shop) => (
         <ShopRow key={shop.id} shop={shop} onDisconnected={refresh} />
       ))}
@@ -647,26 +699,26 @@ function DeleteAccountSection() {
       </Text>
       {needsPassword && (
         <>
-          <Text className="mb-1.5 text-xs text-lucrei-textMuted">Confirme sua senha</Text>
+          <Text className={FIELD_LABEL_CLASS}>Confirme sua senha</Text>
           <TextInput
             value={password}
             onChangeText={setPassword}
             placeholder="Sua senha"
             placeholderTextColor={Colors.textMuted}
             secureTextEntry
-            className="mb-4 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
+            className={`mb-4 ${FIELD_INPUT_CLASS}`}
+            style={fieldInputStyle(Colors)}
           />
         </>
       )}
-      <Pressable
+      <Button
+        label="Excluir conta permanentemente"
+        variant="danger"
+        icon="trash-outline"
         onPress={confirmDelete}
         disabled={(needsPassword && password.length === 0) || deleting}
-        className="items-center rounded-xl bg-lucrei-danger py-3"
-        style={{ opacity: (needsPassword && password.length === 0) || deleting ? 0.4 : 1 }}>
-        {deleting ? <ActivityIndicator size="small" color="#FFFFFF" /> : (
-          <Text className="text-sm font-semibold text-white">Excluir conta permanentemente</Text>
-        )}
-      </Pressable>
+        loading={deleting}
+      />
     </View>
   );
 }
@@ -681,28 +733,34 @@ function AppearanceSection() {
   const Colors = useColors();
 
   return (
-    <GlassCard className="mt-4 p-4" borderRadius={16}>
+    <GlassCard className="mt-3 px-4 py-3">
       <View className="flex-row items-center gap-3">
-        <View className="h-9 w-9 items-center justify-center rounded-full bg-lucrei-surfaceAlt">
-          <Ionicons name="contrast-outline" size={16} color={Colors.gold} />
+        <View
+          className="h-9 w-9 items-center justify-center rounded-xl"
+          style={{ backgroundColor: `${Colors.gold}1F` }}>
+          <Ionicons name="contrast-outline" size={17} color={Colors.gold} />
         </View>
-        <Text className="text-sm font-medium text-lucrei-text">Aparência</Text>
-      </View>
-      <View className="mt-3 flex-row self-start rounded-full bg-lucrei-surfaceAlt p-1">
-        {APPEARANCE_OPTIONS.map((option) => {
-          const active = option.key === preference;
-          return (
-            <Pressable
-              key={option.key}
-              onPress={() => setPreference(option.key)}
-              className="rounded-full px-4 py-1.5"
-              style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
-              <Text className="text-xs font-medium" style={{ color: active ? Colors.onGold : Colors.textMuted }}>
-                {option.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+        <Text className="flex-1 text-sm font-semibold text-lucrei-text">Aparência</Text>
+        <View
+          className="flex-row rounded-2xl border p-1"
+          style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+          {APPEARANCE_OPTIONS.map((option) => {
+            const active = option.key === preference;
+            return (
+              <Pressable
+                key={option.key}
+                onPress={() => setPreference(option.key)}
+                className="items-center justify-center rounded-xl px-4"
+                style={{ minHeight: 36, backgroundColor: active ? Colors.gold : 'transparent' }}>
+                <Text
+                  className={`text-xs ${active ? 'font-bold' : 'font-semibold'}`}
+                  style={{ color: active ? Colors.onGold : Colors.textMuted }}>
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
     </GlassCard>
   );
@@ -710,6 +768,7 @@ function AppearanceSection() {
 
 export default function ConfiguracoesScreen() {
   const { state, logout } = useAuth();
+  const Colors = useColors();
   const user = state.status === 'authenticated' ? state.user : null;
   const [openMenu, setOpenMenu] = useState<MenuKey>(null);
   const isDesktop = useIsDesktopWeb();
@@ -719,42 +778,87 @@ export default function ConfiguracoesScreen() {
     <>
       <Screen>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-8" contentContainerStyle={webCapWidth()}>
-        <Text className="text-2xl font-bold text-lucrei-text">Configurações</Text>
-        <Text className="mt-2 text-base text-lucrei-textMuted">
-          Gerencie seu perfil, senha e lojas conectadas.
-        </Text>
-
-        <AppearanceSection />
+        <PageHeader title="Configurações" subtitle="Gerencie seu perfil, senha e lojas conectadas." />
 
         {user && (
-          <GlassCard className="mt-4 p-4" borderRadius={16}>
-            <Text className="text-base font-semibold text-lucrei-text">{user.name}</Text>
-            <Text className="mt-0.5 text-sm text-lucrei-textMuted">{user.email}</Text>
-          </GlassCard>
+          <Reveal className="mt-6">
+            <GlassCard className="p-4">
+              <View className="flex-row items-center gap-3.5">
+                <View
+                  className="h-12 w-12 items-center justify-center rounded-full border"
+                  style={{ borderColor: `${Colors.gold}59`, backgroundColor: `${Colors.gold}1F` }}>
+                  <Ionicons name="person" size={20} color={Colors.gold} />
+                </View>
+                <View className="flex-1">
+                  <Text className="font-display text-lg font-bold leading-6 text-lucrei-text" numberOfLines={1}>
+                    {user.name}
+                  </Text>
+                  <Text className="mt-0.5 text-sm text-lucrei-textMuted" numberOfLines={1}>
+                    {user.email}
+                  </Text>
+                </View>
+              </View>
+            </GlassCard>
+          </Reveal>
         )}
 
-        {user && <PlanSection user={user} />}
+        {user && (
+          <Reveal delay={60} className="mt-7">
+            <SectionTitle>Plano</SectionTitle>
+            <PlanSection user={user} />
+          </Reveal>
+        )}
 
-        <MenuRow icon="person-outline" label="Alterar nome" onPress={() => setOpenMenu('name')} />
-        <MenuRow icon="lock-closed-outline" label="Alterar senha" onPress={() => setOpenMenu('password')} />
-        <MenuRow icon="storefront-outline" label="Lojas conectadas" onPress={() => setOpenMenu('shops')} />
-        <MenuRow icon="trophy-outline" label="Meta diária de lucro" onPress={() => setOpenMenu('dailyGoal')} />
-        <MenuRow icon="help-circle-outline" label="Ajuda" onPress={() => setOpenMenu('help')} />
-        <MenuRow icon="document-text-outline" label="Termos de uso" onPress={() => Linking.openURL(`${API_URL}/termos`)} />
-        <MenuRow icon="shield-checkmark-outline" label="Política de privacidade" onPress={() => Linking.openURL(`${API_URL}/privacidade`)} />
+        <Reveal delay={120} className="mt-7">
+          <SectionTitle>Conta</SectionTitle>
+          <GlassCard className="mt-3">
+            <MenuRow icon="person-outline" label="Alterar nome" onPress={() => setOpenMenu('name')} />
+            <MenuRow icon="lock-closed-outline" label="Alterar senha" onPress={() => setOpenMenu('password')} last />
+          </GlassCard>
+        </Reveal>
+
+        <Reveal delay={180} className="mt-7">
+          <SectionTitle>Lojas e metas</SectionTitle>
+          <GlassCard className="mt-3">
+            <MenuRow icon="storefront-outline" label="Lojas conectadas" onPress={() => setOpenMenu('shops')} />
+            <MenuRow icon="trophy-outline" label="Meta diária de lucro" onPress={() => setOpenMenu('dailyGoal')} last />
+          </GlassCard>
+        </Reveal>
+
+        <Reveal delay={240} className="mt-7">
+          <SectionTitle>Preferências</SectionTitle>
+          <AppearanceSection />
+        </Reveal>
+
+        <Reveal delay={300} className="mt-7">
+          <SectionTitle>Suporte e legal</SectionTitle>
+          <GlassCard className="mt-3">
+            <MenuRow icon="help-circle-outline" label="Ajuda" onPress={() => setOpenMenu('help')} />
+            <MenuRow icon="document-text-outline" label="Termos de uso" onPress={() => Linking.openURL(`${API_URL}/termos`)} />
+            <MenuRow
+              icon="shield-checkmark-outline"
+              label="Política de privacidade"
+              onPress={() => Linking.openURL(`${API_URL}/privacidade`)}
+              last
+            />
+          </GlassCard>
+        </Reveal>
 
         {/* No desktop largo, sair da conta já mora fixo no rodapé do menu
             lateral - manter aqui também seria duplicado. */}
         {!isDesktop && (
-          <Pressable
+          <Button
+            label="Sair da conta"
+            variant="danger"
+            size="lg"
+            icon="log-out-outline"
             onPress={logout}
-            className="mt-6 items-center rounded-2xl border border-lucrei-border py-4">
-            <Text className="text-base font-semibold text-lucrei-danger">Sair da conta</Text>
-          </Pressable>
+            className="mt-8"
+          />
         )}
 
-        <Pressable onPress={() => setOpenMenu('deleteAccount')} className={`${isDesktop ? 'mt-6' : 'mt-4'} items-center py-2`}>
-          <Text className="text-xs font-medium text-lucrei-danger">Excluir conta</Text>
+        <Pressable onPress={() => setOpenMenu('deleteAccount')} className={`${isDesktop ? 'mt-6' : 'mt-4'} items-center py-2.5`}>
+          <Text className="text-xs font-semibold text-lucrei-danger">Excluir conta</Text>
         </Pressable>
       </ScrollView>
       </Screen>

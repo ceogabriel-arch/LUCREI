@@ -1,11 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Tabs } from 'expo-router';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Text } from '@/components/text';
 import { useIsDesktopWeb, webCapWidth } from '@/lib/responsive';
 import { useTabBarVisibility } from '@/lib/tab-bar-visibility';
-import { useColors } from '@/lib/theme';
+import { useAppTheme } from '@/lib/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -29,7 +32,7 @@ const TAB_META: Record<string, { active: IconName; inactive: IconName; label: st
 
 function CustomTabBar({ state, navigation }: TabBarProps) {
   const insets = useSafeAreaInsets();
-  const Colors = useColors();
+  const { scheme, colors: Colors } = useAppTheme();
   const isDesktop = useIsDesktopWeb();
   const { hidden } = useTabBarVisibility();
   // Etiquetas não funciona bem em tela de celular (nem no app nativo, nem
@@ -50,17 +53,37 @@ function CustomTabBar({ state, navigation }: TabBarProps) {
 
   return (
     <View style={{ paddingBottom: insets.bottom || 12, paddingHorizontal: 14, paddingTop: 4, ...webCapWidth() }}>
+      {/* Sombra numa View de fora e o vidro (blur) recortado numa de dentro:
+          overflow-hidden na mesma View da sombra corta a própria sombra no
+          iOS. */}
       <View
-        className="flex-row items-center rounded-[28px] border border-lucrei-border bg-lucrei-surface"
+        style={{
+          borderRadius: 28,
+          shadowColor: '#000',
+          shadowOpacity: 0.4,
+          shadowRadius: 18,
+          shadowOffset: { width: 0, height: 10 },
+          elevation: 12,
+        }}>
+      <View
+        className="flex-row items-center overflow-hidden rounded-[28px] border"
         style={{
           paddingVertical: 6,
           paddingHorizontal: 6,
-          shadowColor: '#000',
-          shadowOpacity: 0.35,
-          shadowRadius: 14,
-          shadowOffset: { width: 0, height: 8 },
-          elevation: 10,
+          borderColor: `${Colors.text}1F`,
+          // Fallback sólido por baixo do blur: no Android o BlurView é só uma
+          // camada translúcida, e sem isso a lista rolando por trás deixava
+          // os rótulos ilegíveis.
+          backgroundColor: `${Colors.surface}E6`,
         }}>
+        <BlurView intensity={40} tint={scheme} style={StyleSheet.absoluteFill} />
+        <LinearGradient
+          colors={['#FFFFFF00', scheme === 'dark' ? '#FFFFFF40' : '#FFFFFFE6', '#FFFFFF00']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={{ position: 'absolute', top: 0, left: 28, right: 28, height: 1 }}
+          pointerEvents="none"
+        />
         {visibleRoutes.map((route) => {
           const isFocused = state.routes[state.index]?.key === route.key;
           const meta = TAB_META[route.name];
@@ -72,19 +95,50 @@ function CustomTabBar({ state, navigation }: TabBarProps) {
                 const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
                 if (!isFocused && !event.defaultPrevented) navigation.navigate(route.name);
               }}
-              className="flex-1 items-center justify-center gap-1 rounded-[22px] py-2.5"
-              style={{
-                backgroundColor: isFocused ? `${Colors.gold}26` : 'transparent',
-                borderWidth: isFocused ? 1 : 0,
-                borderColor: `${Colors.gold}66`,
-              }}>
-              <Ionicons name={isFocused ? meta.active : meta.inactive} size={20} color={isFocused ? Colors.gold : Colors.textMuted} />
-              <Text style={{ fontSize: 10, fontWeight: isFocused ? '600' : '400', color: isFocused ? Colors.gold : Colors.textMuted }}>
+              accessibilityRole="tab"
+              accessibilityLabel={meta.label}
+              accessibilityState={{ selected: isFocused }}
+              className="flex-1 items-center justify-center gap-1 py-1.5">
+              {/* Aba ativa: pílula dourada cheia atrás do ícone (tinta escura
+                  em cima) + rótulo dourado. As outras ficam só no contorno. */}
+              <View
+                className="items-center justify-center"
+                style={{
+                  width: 46,
+                  height: 30,
+                  borderRadius: 15,
+                  ...(isFocused
+                    ? {
+                        shadowColor: Colors.gold,
+                        shadowOpacity: 0.45,
+                        shadowRadius: 10,
+                        shadowOffset: { width: 0, height: 3 },
+                      }
+                    : null),
+                }}>
+                {isFocused ? (
+                  <LinearGradient
+                    colors={[Colors.goldBright, Colors.gold, Colors.goldDeep]}
+                    start={{ x: 0.2, y: 0 }}
+                    end={{ x: 0.8, y: 1 }}
+                    style={[StyleSheet.absoluteFill, { borderRadius: 15 }]}
+                  />
+                ) : null}
+                <Ionicons
+                  name={isFocused ? meta.active : meta.inactive}
+                  size={19}
+                  color={isFocused ? Colors.onGold : Colors.textMuted}
+                />
+              </View>
+              <Text
+                numberOfLines={1}
+                style={{ fontSize: 10, fontWeight: isFocused ? '700' : '500', color: isFocused ? Colors.gold : Colors.textMuted }}>
                 {meta.label}
               </Text>
             </Pressable>
           );
         })}
+      </View>
       </View>
     </View>
   );

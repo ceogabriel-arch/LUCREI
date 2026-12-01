@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import Svg, { Circle, Line, Path } from 'react-native-svg';
+import { useId, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import { formatBRL } from '@/lib/format';
 import { useColors } from '@/lib/theme';
 
@@ -41,6 +42,10 @@ function formatShortDate(isoDate: string) {
 export function Sparkline({ data, width = 296, height = 56 }: SparklineProps) {
   const Colors = useColors();
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  // Um id por instância pros degradês do SVG (duas Sparklines na mesma
+  // página não podem dividir o mesmo id). Sem ":" - nem todo renderizador
+  // de SVG aceita em url(#...).
+  const gradientId = useId().replace(/[^a-zA-Z0-9]/g, '');
   if (data.length < 2) return null;
 
   const isInteractive = typeof data[0] === 'object';
@@ -59,6 +64,13 @@ export function Sparkline({ data, width = 296, height = 56 }: SparklineProps) {
   }));
 
   const last = points[points.length - 1];
+  const linePath = buildSmoothPath(points);
+  // Mesma curva, fechada até a base do gráfico - área em degradê embaixo da
+  // linha. Só desenho: os pontos (e a dica) continuam os mesmos.
+  const areaPath = `${linePath} L ${last.x} ${height} L ${points[0].x} ${height} Z`;
+  // Com muitos pontos (30 dias) as bolinhas de cada dia viram ruído em cima
+  // da linha - ficam menores e mais apagadas.
+  const dense = points.length > 14;
   const hovered = hoveredIndex !== null ? points[hoveredIndex] : null;
 
   // Caixa de ~120px, grudada acima do ponto - perto das bordas horizontais
@@ -81,19 +93,68 @@ export function Sparkline({ data, width = 296, height = 56 }: SparklineProps) {
     // (reportado ao vivo no celular, onde o gráfico é bem baixinho).
     <View style={{ width, height, overflow: 'visible', zIndex: hovered ? 20 : 1 }}>
       <Svg width={width} height={height}>
-        <Path d={buildSmoothPath(points)} fill="none" stroke={Colors.gold} strokeWidth={2.5} strokeLinecap="round" />
+        <Defs>
+          <LinearGradient id={`${gradientId}area`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={Colors.gold} stopOpacity={0.32} />
+            <Stop offset="0.6" stopColor={Colors.gold} stopOpacity={0.08} />
+            <Stop offset="1" stopColor={Colors.gold} stopOpacity={0} />
+          </LinearGradient>
+          {/* userSpaceOnUse: com o padrão (caixa do próprio traço) uma linha
+              perfeitamente reta - todo dia com o mesmo lucro - tem caixa de
+              altura zero e o degradê simplesmente não pinta. */}
+          <LinearGradient id={`${gradientId}line`} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={width} y2={0}>
+            <Stop offset="0" stopColor={Colors.goldDeep} stopOpacity={0.85} />
+            <Stop offset="0.6" stopColor={Colors.gold} stopOpacity={1} />
+            <Stop offset="1" stopColor={Colors.goldBright} stopOpacity={1} />
+          </LinearGradient>
+        </Defs>
+
+        {/* Grade sutil: topo, meio e base da área do gráfico. */}
+        {[padY, height / 2, height - padY].map((y) => (
+          <Line
+            key={y}
+            x1={padX}
+            y1={y}
+            x2={width - padX}
+            y2={y}
+            stroke={Colors.text}
+            strokeWidth={1}
+            strokeDasharray="2 6"
+            opacity={0.1}
+          />
+        ))}
+
+        <Path d={areaPath} fill={`url(#${gradientId}area)`} stroke="none" />
+        <Path
+          d={linePath}
+          fill="none"
+          stroke={`url(#${gradientId}line)`}
+          strokeWidth={2.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
 
         {points.slice(0, -1).map((p, i) => (
-          <Circle key={i} cx={p.x} cy={p.y} r={2.5} fill={Colors.goldDim} opacity={0.6} />
+          <Circle key={i} cx={p.x} cy={p.y} r={dense ? 1.5 : 2.5} fill={Colors.gold} opacity={dense ? 0.35 : 0.55} />
         ))}
 
         <Circle cx={last.x} cy={last.y} r={10} fill={Colors.gold} opacity={0.18} />
-        <Circle cx={last.x} cy={last.y} r={5} fill={Colors.gold} stroke={Colors.surface} strokeWidth={2} />
+        <Circle cx={last.x} cy={last.y} r={5} fill={Colors.goldBright} stroke={Colors.bg} strokeWidth={2} />
 
         {hovered && (
           <>
-            <Line x1={hovered.x} y1={padY} x2={hovered.x} y2={height - padY} stroke={Colors.textMuted} strokeWidth={1} opacity={0.4} />
-            <Circle cx={hovered.x} cy={hovered.y} r={6} fill={Colors.gold} stroke={Colors.surface} strokeWidth={2} />
+            <Line
+              x1={hovered.x}
+              y1={padY}
+              x2={hovered.x}
+              y2={height - padY}
+              stroke={Colors.gold}
+              strokeWidth={1}
+              strokeDasharray="3 3"
+              opacity={0.6}
+            />
+            <Circle cx={hovered.x} cy={hovered.y} r={10} fill={Colors.gold} opacity={0.2} />
+            <Circle cx={hovered.x} cy={hovered.y} r={6} fill={Colors.goldBright} stroke={Colors.bg} strokeWidth={2} />
           </>
         )}
       </Svg>
@@ -119,8 +180,9 @@ export function Sparkline({ data, width = 296, height = 56 }: SparklineProps) {
       {hovered && isInteractive && (
         <View
           pointerEvents="none"
-          className="absolute rounded-lg border border-lucrei-border bg-lucrei-bg px-2.5 py-1.5"
+          className="absolute rounded-xl border bg-lucrei-bg px-2.5 py-1.5"
           style={{
+            borderColor: `${Colors.gold}59`,
             width: tooltipWidth,
             left: tooltipLeft,
             top: tooltipTop,
@@ -132,7 +194,7 @@ export function Sparkline({ data, width = 296, height = 56 }: SparklineProps) {
             zIndex: 40,
           }}>
           <Text className="text-[11px] text-lucrei-textMuted">{formatShortDate((data as TrendPoint[])[hoveredIndex!].date)}</Text>
-          <Text className="text-xs font-semibold text-lucrei-text">{formatBRL((data as TrendPoint[])[hoveredIndex!].profit)}</Text>
+          <Text className="text-xs font-bold text-lucrei-text">{formatBRL((data as TrendPoint[])[hoveredIndex!].profit)}</Text>
           <Text className="text-[11px] text-lucrei-textMuted">
             {(data as TrendPoint[])[hoveredIndex!].ordersCount} {(data as TrendPoint[])[hoveredIndex!].ordersCount === 1 ? 'pedido' : 'pedidos'}
           </Text>

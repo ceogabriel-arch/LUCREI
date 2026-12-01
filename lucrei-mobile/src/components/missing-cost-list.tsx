@@ -1,7 +1,8 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { Text, TextInput } from '@/components/text';
 import { ApiError, saveProductCost, saveProductCosts, type ShopeeProduct } from '@/lib/api';
 import { showAlert } from '@/lib/alert';
 import { useColors } from '@/lib/theme';
@@ -99,37 +100,51 @@ export function MissingCostList({
     }
   }
 
+  const fieldStyle = { borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` };
+
   return (
     <View className="mt-2">
-      <Pressable onPress={() => setOpen((o) => !o)} className="flex-row items-center gap-1.5" hitSlop={6}>
-        <Text className="text-xs text-lucrei-textMuted">
+      {/* Aviso em dourado (não texto solto) - custo faltando é a causa mais
+          comum de "o lucro não bate", então precisa chamar atenção. */}
+      <Pressable
+        onPress={() => setOpen((o) => !o)}
+        className="flex-row items-center gap-2 rounded-xl border px-3 py-2"
+        style={{ borderColor: `${Colors.gold}40`, backgroundColor: `${Colors.gold}14` }}
+        hitSlop={6}>
+        <Ionicons name="alert-circle" size={15} color={Colors.gold} />
+        <Text className="flex-1 text-xs font-medium text-lucrei-text">
           {items.length} item(ns) sem custo cadastrado, não entram nesse total.
         </Text>
-        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={12} color={Colors.textMuted} />
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={Colors.gold} />
       </Pressable>
 
       {open && (
         <View className="mt-2 gap-2">
           {items.length > 1 && (
-            <View className="flex-row items-center gap-2 rounded-xl border border-dashed border-lucrei-border px-3 py-2">
-              <Text className="flex-1 text-xs text-lucrei-textMuted">Mesmo custo pra todos ({items.length})</Text>
+            <View
+              className="flex-row items-center gap-2 rounded-2xl border border-dashed px-3 py-2.5"
+              style={{ borderColor: `${Colors.gold}66` }}>
+              <Text className="flex-1 text-xs font-medium text-lucrei-textMuted">
+                Mesmo custo pra todos ({items.length})
+              </Text>
               <TextInput
                 value={bulkDraft}
                 onChangeText={setBulkDraft}
                 placeholder="Custo R$"
                 placeholderTextColor={Colors.textMuted}
                 keyboardType="decimal-pad"
-                className="w-20 rounded-lg border border-lucrei-border bg-lucrei-surface px-2 py-1.5 text-xs text-lucrei-text"
+                className="w-20 rounded-xl border px-2.5 py-2 text-right text-xs font-semibold text-lucrei-text"
+                style={fieldStyle}
               />
               <Pressable
                 onPressIn={handleBulkSave}
                 disabled={bulkSaving}
-                className="rounded-lg px-2.5 py-1.5"
+                className="min-h-[34px] items-center justify-center rounded-xl px-3 py-2"
                 style={{ backgroundColor: Colors.gold, opacity: bulkSaving ? 0.6 : 1 }}>
                 {bulkSaving ? (
                   <ActivityIndicator size="small" color={Colors.onGold} />
                 ) : (
-                  <Text className="text-xs font-semibold" style={{ color: Colors.onGold }}>
+                  <Text className="text-xs font-bold" style={{ color: Colors.onGold }}>
                     Aplicar a todos
                   </Text>
                 )}
@@ -137,42 +152,46 @@ export function MissingCostList({
             </View>
           )}
 
-          {items.map((item) => (
-            <View
-              key={`${item.shopId}-${item.shopeeItemId}`}
-              className="flex-row items-center gap-2 rounded-xl border border-lucrei-border bg-lucrei-surfaceAlt px-3 py-2">
-              <Text className="flex-1 text-xs text-lucrei-text" numberOfLines={1}>
-                {item.name}
-              </Text>
-              <TextInput
-                value={drafts[item.shopeeItemId] ?? ''}
-                onChangeText={(v) => setDrafts((d) => ({ ...d, [item.shopeeItemId]: v }))}
-                placeholder="Custo R$"
-                placeholderTextColor={Colors.textMuted}
-                keyboardType="decimal-pad"
-                className="w-20 rounded-lg border border-lucrei-border bg-lucrei-surface px-2 py-1.5 text-xs text-lucrei-text"
-              />
-              <Pressable
-                // onPressIn (não onPress): no RN Web, clicar num botão logo
-                // depois de digitar no TextInput ao lado às vezes só tira o
-                // foco do campo no primeiro clique (blur engole o evento) e
-                // só o segundo clique de fato dispara - reportado ao vivo
-                // ("aperto 2x seguida funciona"). onPressIn dispara no
-                // toque/clique inicial, antes do blur atrapalhar.
-                onPressIn={() => handleSave(item)}
-                disabled={savingId === item.shopeeItemId}
-                className="rounded-lg px-2.5 py-1.5"
-                style={{ backgroundColor: Colors.gold, opacity: savingId === item.shopeeItemId ? 0.6 : 1 }}>
-                {savingId === item.shopeeItemId ? (
-                  <ActivityIndicator size="small" color={Colors.onGold} />
-                ) : (
-                  <Text className="text-xs font-semibold" style={{ color: Colors.onGold }}>
-                    Salvar
-                  </Text>
-                )}
-              </Pressable>
-            </View>
-          ))}
+          <View className="overflow-hidden rounded-2xl border" style={fieldStyle}>
+            {items.map((item, index) => (
+              <View
+                key={`${item.shopId}-${item.shopeeItemId}`}
+                className="flex-row items-center gap-2 px-3 py-2.5"
+                style={index > 0 ? { borderTopWidth: 1, borderTopColor: `${Colors.text}14` } : undefined}>
+                <Text className="flex-1 text-xs font-medium text-lucrei-text" numberOfLines={1}>
+                  {item.name}
+                </Text>
+                <TextInput
+                  value={drafts[item.shopeeItemId] ?? ''}
+                  onChangeText={(v) => setDrafts((d) => ({ ...d, [item.shopeeItemId]: v }))}
+                  placeholder="Custo R$"
+                  placeholderTextColor={Colors.textMuted}
+                  keyboardType="decimal-pad"
+                  className="w-20 rounded-xl border px-2.5 py-2 text-right text-xs font-semibold text-lucrei-text"
+                  style={{ borderColor: `${Colors.gold}59`, backgroundColor: `${Colors.surface}CC` }}
+                />
+                <Pressable
+                  // onPressIn (não onPress): no RN Web, clicar num botão logo
+                  // depois de digitar no TextInput ao lado às vezes só tira o
+                  // foco do campo no primeiro clique (blur engole o evento) e
+                  // só o segundo clique de fato dispara - reportado ao vivo
+                  // ("aperto 2x seguida funciona"). onPressIn dispara no
+                  // toque/clique inicial, antes do blur atrapalhar.
+                  onPressIn={() => handleSave(item)}
+                  disabled={savingId === item.shopeeItemId}
+                  className="min-h-[34px] items-center justify-center rounded-xl px-3 py-2"
+                  style={{ backgroundColor: Colors.gold, opacity: savingId === item.shopeeItemId ? 0.6 : 1 }}>
+                  {savingId === item.shopeeItemId ? (
+                    <ActivityIndicator size="small" color={Colors.onGold} />
+                  ) : (
+                    <Text className="text-xs font-bold" style={{ color: Colors.onGold }}>
+                      Salvar
+                    </Text>
+                  )}
+                </Pressable>
+              </View>
+            ))}
+          </View>
         </View>
       )}
     </View>

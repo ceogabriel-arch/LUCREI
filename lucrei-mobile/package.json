@@ -3,6 +3,8 @@
   "main": "expo-router/entry",
   "version": "1.0.0",
   "dependencies": {
+    "@expo-google-fonts/manrope": "^0.4.3",
+    "@expo-google-fonts/sora": "^0.4.2",
     "@expo/ui": "~57.0.11",
     "@expo/vector-icons": "^15.1.1",
     "@react-native-google-signin/google-signin": "^16.1.5",

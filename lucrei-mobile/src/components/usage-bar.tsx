@@ -1,5 +1,7 @@
-import { Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { GlassCard } from '@/components/glass-card';
 import type { SalesUsage } from '@/lib/api';
 import { useColors } from '@/lib/theme';
@@ -18,27 +20,32 @@ export function UsageBar({ usage }: { usage: SalesUsage }) {
   return (
     <GlassCard className="mt-4 p-4" borderRadius={16}>
       <View className="flex-row items-center justify-between">
-        <Text className="text-xs font-medium text-lucrei-textMuted">Vendas do mês</Text>
-        <Text className="text-xs font-semibold" style={{ color: barColor }}>
+        <Text className="text-[11px] font-bold uppercase tracking-widest text-lucrei-textMuted">Vendas do mês</Text>
+        <Text className="text-sm font-bold" style={{ color: barColor }}>
           {usage.ordersThisMonth} / {usage.salesLimit}
         </Text>
       </View>
-      <View className="mt-2 h-2 overflow-hidden rounded-full bg-lucrei-surfaceAlt">
-        <View style={{ width: `${fraction * 100}%`, backgroundColor: barColor }} className="h-full rounded-full" />
+      <View className="mt-2.5 h-2 overflow-hidden rounded-full" style={{ backgroundColor: `${Colors.text}14` }}>
+        <LinearGradient
+          colors={[`${barColor}99`, barColor]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={{ width: `${fraction * 100}%`, height: '100%', borderRadius: 999 }}
+        />
       </View>
       {usage.blocked && (
-        <Text className="mt-2 text-xs" style={{ color: Colors.danger }}>
+        <Text className="mt-2.5 text-xs leading-4" style={{ color: Colors.danger }}>
           Limite atingido — novos pedidos não sincronizam mais até você fazer upgrade.
         </Text>
       )}
       {usage.overLimit && !usage.blocked && (
-        <Text className="mt-2 text-xs" style={{ color: Colors.danger }}>
+        <Text className="mt-2.5 text-xs leading-4" style={{ color: Colors.danger }}>
           Limite atingido — valores ocultos. Você tem {usage.graceDaysLeft}{' '}
           {usage.graceDaysLeft === 1 ? 'dia' : 'dias'} pra fazer upgrade antes da sincronização travar.
         </Text>
       )}
       {nearLimit && (
-        <Text className="mt-2 text-xs text-lucrei-textMuted">Quase no limite do seu plano.</Text>
+        <Text className="mt-2.5 text-xs leading-4 text-lucrei-textMuted">Quase no limite do seu plano.</Text>
       )}
     </GlassCard>
   );

@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import Svg, { Line, Rect } from 'react-native-svg';
+import { useId, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { Text } from '@/components/text';
 import { formatBRL } from '@/lib/format';
 import { useColors } from '@/lib/theme';
 
@@ -18,6 +19,8 @@ function formatShortDate(isoDate: string) {
 export function DailyProfitChart({ data, height = 140 }: { data: DayPoint[]; height?: number }) {
   const Colors = useColors();
   const [selected, setSelected] = useState(data.length > 0 ? data[data.length - 1] : null);
+  // Um id por instância pros degradês do SVG, sem ":" (ver sparkline.tsx).
+  const gradientId = useId().replace(/[^a-zA-Z0-9]/g, '');
 
   if (data.length === 0) {
     return <Text className="text-sm text-lucrei-textMuted">Sem pedidos nesse período pra montar o gráfico.</Text>;
@@ -34,11 +37,11 @@ export function DailyProfitChart({ data, height = 140 }: { data: DayPoint[]; hei
   return (
     <View>
       <View className="flex-row items-baseline justify-between">
-        <Text className="text-xs text-lucrei-textMuted">
+        <Text className="text-[11px] font-semibold uppercase tracking-widest text-lucrei-textMuted">
           {selected ? formatShortDate(selected.date) : ''}
         </Text>
         <Text
-          className="text-sm font-semibold"
+          className="text-base font-bold"
           style={{ color: selected && selected.profit < 0 ? Colors.danger : Colors.success }}>
           {selected ? formatBRL(selected.profit) : ''}
         </Text>
@@ -46,7 +49,33 @@ export function DailyProfitChart({ data, height = 140 }: { data: DayPoint[]; hei
 
       <View style={{ width, height, marginTop: 8 }}>
         <Svg width={width} height={height}>
-          <Line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke={Colors.border} strokeWidth={1} />
+          <Defs>
+            {/* Lucro: mais forte na ponta de cima, some em direção ao zero. */}
+            <LinearGradient id={`${gradientId}up`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={Colors.success} stopOpacity={1} />
+              <Stop offset="1" stopColor={Colors.success} stopOpacity={0.35} />
+            </LinearGradient>
+            {/* Prejuízo: espelhado, mais forte na ponta de baixo. */}
+            <LinearGradient id={`${gradientId}down`} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={Colors.danger} stopOpacity={0.35} />
+              <Stop offset="1" stopColor={Colors.danger} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          {/* Grade sutil nos limites de cima e de baixo + linha do zero. */}
+          {[8, height - 8].map((y) => (
+            <Line
+              key={y}
+              x1={0}
+              y1={y}
+              x2={width}
+              y2={y}
+              stroke={Colors.text}
+              strokeWidth={1}
+              strokeDasharray="2 6"
+              opacity={0.1}
+            />
+          ))}
+          <Line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke={Colors.text} strokeWidth={1} opacity={0.18} />
           {data.map((d, i) => {
             const barHeight = Math.max(Math.abs(d.profit) * scale, 2);
             const x = padX + i * (barWidth + gap);
@@ -59,9 +88,9 @@ export function DailyProfitChart({ data, height = 140 }: { data: DayPoint[]; hei
                 y={y}
                 width={barWidth}
                 height={barHeight}
-                rx={Math.min(2, barWidth / 2)}
-                fill={d.profit >= 0 ? Colors.success : Colors.danger}
-                opacity={isSelected ? 1 : 0.55}
+                rx={Math.min(4, barWidth / 2, barHeight / 2)}
+                fill={`url(#${gradientId}${d.profit >= 0 ? 'up' : 'down'})`}
+                opacity={isSelected ? 1 : 0.5}
               />
             );
           })}

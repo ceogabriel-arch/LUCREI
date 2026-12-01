@@ -1,12 +1,25 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, TextInput, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  View,
+  type TextStyle,
+} from 'react-native';
 
+import { Text, TextInput } from '@/components/text';
 import { BlurredValue } from '@/components/blurred-value';
+import { Button } from '@/components/button';
 import { GlassCard } from '@/components/glass-card';
+import { PageHeader } from '@/components/page-header';
 import { PastDueBanner } from '@/components/past-due-banner';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ShopPicker } from '@/components/shop-picker';
 import { ShopIfoodCommissionField } from '@/components/shop-ifood-commission-field';
@@ -52,6 +65,12 @@ const NO_SALES_LABEL: Record<PeriodLabel, string> = {
 // suficiente sem custo pra editar um por um ser realmente tedioso.
 const MISSING_COST_NUDGE_THRESHOLD = 3;
 
+// Sem o contorno de foco padrão do navegador - o campo de busca já tem a
+// própria borda de vidro em volta, e o contorno retangular por dentro dela
+// ficava torto.
+const webNoOutline: TextStyle | undefined =
+  Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : undefined;
+
 function originalCostText(product: ShopeeProduct) {
   return product.costPrice != null ? String(product.costPrice) : '';
 }
@@ -82,10 +101,19 @@ const ProductRow = memo(function ProductRow({
   const Colors = useColors();
   const subscriptionAccess = useSubscriptionAccess();
   const blurProfit = subscriptionAccess.isPastDue || overLimit;
+  // Só visual: produto ainda sem custo (nem salvo, nem digitado agora) ganha
+  // o campo e o aviso em dourado, pra saltar aos olhos no meio da lista.
+  const missingCost = product.costPrice == null && value.trim() === '';
   return (
+    // Superfície translúcida com borda de vidro, sem BlurView - são até 200
+    // linhas e um blur de verdade em cada uma pesa na rolagem.
     <View
-      className="flex-row items-center gap-3 rounded-2xl border bg-lucrei-surface p-3"
-      style={{ borderColor: dirty ? Colors.gold : Colors.border, opacity: disabled ? 0.5 : 1 }}>
+      className="flex-row items-center gap-3 rounded-[20px] border p-3"
+      style={{
+        borderColor: dirty ? Colors.gold : selected ? `${Colors.gold}80` : `${Colors.text}1F`,
+        backgroundColor: selected ? `${Colors.gold}14` : `${Colors.surface}B3`,
+        opacity: disabled ? 0.5 : 1,
+      }}>
       <Pressable onPress={() => onToggleSelect(product.shopeeItemId)} disabled={disabled} hitSlop={8}>
         <Ionicons
           name={selected ? 'checkbox' : 'square-outline'}
@@ -97,18 +125,22 @@ const ProductRow = memo(function ProductRow({
       {product.image ? (
         <Image
           source={{ uri: product.image }}
-          style={{ width: 48, height: 48, borderRadius: 10 }}
+          style={{ width: 48, height: 48, borderRadius: 14 }}
           cachePolicy="memory-disk"
           contentFit="cover"
           transition={150}
           recyclingKey={product.shopeeItemId}
         />
       ) : (
-        <View className="h-12 w-12 items-center justify-center rounded-[10px] bg-lucrei-surfaceAlt" />
+        <View
+          className="h-12 w-12 items-center justify-center rounded-[14px] border"
+          style={{ borderColor: `${Colors.text}14`, backgroundColor: `${Colors.surfaceAlt}CC` }}>
+          <Ionicons name="cube-outline" size={20} color={Colors.textMuted} />
+        </View>
       )}
 
       <View className="flex-1">
-        <Text className="text-sm font-medium text-lucrei-text" numberOfLines={1}>
+        <Text className="text-sm font-semibold text-lucrei-text" numberOfLines={1}>
           {product.name}
         </Text>
         <Text className="mt-0.5 text-xs text-lucrei-textMuted">
@@ -119,9 +151,16 @@ const ProductRow = memo(function ProductRow({
           <View className="mt-1">
             <BlurredValue width={110} />
           </View>
+        ) : product.profit == null && product.orders > 0 ? (
+          <View className="mt-1 flex-row items-center gap-1">
+            <Ionicons name="alert-circle" size={12} color={Colors.gold} />
+            <Text className="flex-1 text-xs font-semibold" style={{ color: Colors.gold }}>
+              Vendeu, mas sem custo pra calcular lucro
+            </Text>
+          </View>
         ) : (
           <Text
-            className="mt-0.5 text-xs"
+            className={product.profit != null ? 'mt-0.5 text-xs font-bold' : 'mt-0.5 text-xs'}
             style={{
               color:
                 product.profit == null
@@ -132,15 +171,20 @@ const ProductRow = memo(function ProductRow({
             }}>
             {product.profit != null
               ? `${product.profit >= 0 ? 'Lucro' : 'Prejuízo'} (${PROFIT_LABEL[period]}): ${formatBRL(product.profit)}`
-              : product.orders > 0
-                ? 'Vendeu, mas sem custo pra calcular lucro'
-                : NO_SALES_LABEL[period]}
+              : NO_SALES_LABEL[period]}
           </Text>
         )}
       </View>
 
       <View className="items-end gap-1">
-        <Text className="text-[11px] text-lucrei-textMuted">Custo (R$)</Text>
+        <View className="flex-row items-center gap-1">
+          {missingCost && <Ionicons name="alert-circle" size={11} color={Colors.gold} />}
+          <Text
+            className="text-[10px] font-bold uppercase tracking-wider"
+            style={{ color: missingCost ? Colors.gold : Colors.textMuted }}>
+            Custo (R$)
+          </Text>
+        </View>
         <TextInput
           value={value}
           onChangeText={(text) => onChangeCost(product.shopeeItemId, text)}
@@ -148,13 +192,40 @@ const ProductRow = memo(function ProductRow({
           placeholder="0,00"
           placeholderTextColor={Colors.textMuted}
           keyboardType="decimal-pad"
-          className="w-24 rounded-xl border bg-lucrei-bg px-2.5 py-2 text-right text-base text-lucrei-text"
-          style={{ borderColor: dirty ? Colors.gold : Colors.border }}
+          className="w-24 rounded-xl border px-2.5 py-2 text-right text-base font-bold text-lucrei-text"
+          style={{
+            borderColor: dirty ? Colors.gold : missingCost ? `${Colors.gold}80` : `${Colors.text}1F`,
+            backgroundColor: missingCost ? `${Colors.gold}14` : `${Colors.surfaceAlt}99`,
+          }}
         />
       </View>
     </View>
   );
 });
+
+// Estado vazio/erro: ícone num círculo dourado, a frase e (quando tem o que
+// fazer) um botão.
+function EmptyState({
+  icon,
+  message,
+  children,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  message: string;
+  children?: ReactNode;
+}) {
+  const Colors = useColors();
+  return (
+    <View className="mt-10 items-center gap-4 px-4">
+      <View className="h-20 w-20 items-center justify-center rounded-full" style={{ backgroundColor: `${Colors.gold}1F` }}>
+        <Ionicons name={icon} size={34} color={Colors.gold} />
+      </View>
+      <Text className="max-w-[320px] text-center text-sm leading-5 text-lucrei-textMuted">{message}</Text>
+      {children}
+    </View>
+  );
+}
+
 
 function OrphanProductRow({
   orphan,
@@ -175,12 +246,20 @@ function OrphanProductRow({
 }) {
   const Colors = useColors();
   const canSave = nameValue.trim().length > 0 && value.trim().length > 0;
+  const fieldStyle = { borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` };
   return (
-    <View className="gap-2 rounded-2xl border border-lucrei-border bg-lucrei-surface p-3">
-      <View className="flex-row items-center justify-between">
-        <View className="flex-1 pr-3">
+    <View
+      className="gap-3 rounded-[20px] border p-3.5"
+      style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surface}B3` }}>
+      <View className="flex-row items-center gap-3">
+        <View
+          className="h-11 w-11 items-center justify-center rounded-[14px]"
+          style={{ backgroundColor: `${Colors.gold}1F` }}>
+          <Ionicons name="help-circle-outline" size={20} color={Colors.gold} />
+        </View>
+        <View className="flex-1">
           {orphan.name ? (
-            <Text className="text-sm font-medium text-lucrei-text" numberOfLines={1}>
+            <Text className="text-sm font-semibold text-lucrei-text" numberOfLines={1}>
               {orphan.name}
             </Text>
           ) : (
@@ -189,7 +268,8 @@ function OrphanProductRow({
               onChangeText={onChangeName}
               placeholder="Nome do produto (não veio da Shopee)"
               placeholderTextColor={Colors.textMuted}
-              className="rounded-xl border border-lucrei-border bg-lucrei-bg px-3 py-2 text-sm text-lucrei-text"
+              className="rounded-xl border px-3 py-2 text-sm text-lucrei-text"
+              style={fieldStyle}
             />
           )}
           <Text className="mt-1 text-xs text-lucrei-textMuted">
@@ -205,19 +285,18 @@ function OrphanProductRow({
           placeholder="Custo (R$)"
           placeholderTextColor={Colors.textMuted}
           keyboardType="decimal-pad"
-          className="flex-1 rounded-xl border border-lucrei-border bg-lucrei-bg px-3 py-2 text-sm text-lucrei-text"
+          className="flex-1 rounded-xl border px-3 py-2.5 text-sm font-semibold text-lucrei-text"
+          style={{ borderColor: `${Colors.gold}59`, backgroundColor: `${Colors.gold}0F` }}
         />
-        <Pressable
+        <Button
+          label="Salvar"
+          size="sm"
+          fullWidth={false}
+          style={{ alignSelf: 'center' }}
           onPress={onSave}
-          disabled={!canSave || saving}
-          className="rounded-xl bg-lucrei-gold px-4 py-2.5"
-          style={{ opacity: !canSave || saving ? 0.4 : 1 }}>
-          {saving ? (
-            <ActivityIndicator size="small" color={Colors.onGold} />
-          ) : (
-            <Text className="text-xs font-semibold text-lucrei-onGold">Salvar</Text>
-          )}
-        </Pressable>
+          disabled={!canSave}
+          loading={saving}
+        />
       </View>
     </View>
   );
@@ -275,18 +354,24 @@ function OrphanProductsSection({ token, shopId }: { token: string; shopId: strin
 
   if (orphans.length === 0) {
     return (
-      <Text className="mt-6 text-sm text-lucrei-textMuted">
-        Nenhum produto sem cadastro por aqui — todos os itens vendidos batem com algum produto do catálogo.
-      </Text>
+      <EmptyState
+        icon="checkmark-circle-outline"
+        message="Nenhum produto sem cadastro por aqui — todos os itens vendidos batem com algum produto do catálogo."
+      />
     );
   }
 
   return (
     <>
-      <Text className="mt-4 text-sm text-lucrei-textMuted">
-        Esses produtos foram vendidos mas não existem mais no catálogo da Shopee (provavelmente excluídos) — por
-        isso não aparecem na aba Catálogo. Cadastre o custo aqui pra eles entrarem no seu lucro.
-      </Text>
+      <View
+        className="mt-4 flex-row gap-2.5 rounded-2xl border p-3.5"
+        style={{ borderColor: `${Colors.gold}40`, backgroundColor: `${Colors.gold}14` }}>
+        <Ionicons name="information-circle" size={18} color={Colors.gold} />
+        <Text className="flex-1 text-sm leading-5 text-lucrei-text">
+          Esses produtos foram vendidos mas não existem mais no catálogo da Shopee (provavelmente excluídos) — por
+          isso não aparecem na aba Catálogo. Cadastre o custo aqui pra eles entrarem no seu lucro.
+        </Text>
+      </View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="mt-3 gap-3 pb-4">
         {orphans.map((orphan) => (
           <OrphanProductRow
@@ -588,10 +673,12 @@ export default function ProdutosScreen() {
 
   return (
     <Screen>
-      <Text className="text-2xl font-bold text-lucrei-text">Produtos</Text>
-      <Text className="mt-2 text-base text-lucrei-textMuted">
-        Informe o custo de cada produto e salve tudo de uma vez pra calcularmos seu lucro real.
-      </Text>
+      <Reveal>
+        <PageHeader
+          title="Produtos"
+          subtitle="Informe o custo de cada produto e salve tudo de uma vez pra calcularmos seu lucro real."
+        />
+      </Reveal>
       {activeShops.length > 1 && (
         <ShopPicker />
       )}
@@ -606,13 +693,15 @@ export default function ProdutosScreen() {
         </View>
       )}
 
-      <View className="mt-5 flex-row self-start rounded-full bg-lucrei-surface p-1">
+      <View
+        className="mt-5 flex-row self-start rounded-2xl border p-1"
+        style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
         <Pressable
           onPress={() => setViewMode('catalog')}
-          className="rounded-full px-3.5 py-1.5"
+          className="rounded-xl px-4 py-2"
           style={{ backgroundColor: viewMode === 'catalog' ? Colors.gold : 'transparent' }}>
           <Text
-            className="text-xs font-medium"
+            className={viewMode === 'catalog' ? 'text-xs font-bold' : 'text-xs font-medium'}
             style={{ color: viewMode === 'catalog' ? Colors.onGold : Colors.textMuted }}>
             Catálogo
           </Text>
@@ -623,10 +712,10 @@ export default function ProdutosScreen() {
         {!viewingAll && (
           <Pressable
             onPress={() => setViewMode('orphans')}
-            className="rounded-full px-3.5 py-1.5"
+            className="rounded-xl px-4 py-2"
             style={{ backgroundColor: viewMode === 'orphans' ? Colors.gold : 'transparent' }}>
             <Text
-              className="text-xs font-medium"
+              className={viewMode === 'orphans' ? 'text-xs font-bold' : 'text-xs font-medium'}
               style={{ color: viewMode === 'orphans' ? Colors.onGold : Colors.textMuted }}>
               Sem cadastro
             </Text>
@@ -656,39 +745,60 @@ export default function ProdutosScreen() {
       )}
 
       {loadState === 'no-shop' && (
-        <Text className="mt-8 text-sm text-lucrei-textMuted">
-          Conecte uma loja Shopee ou Mercado Livre na tela Início pra ver seus produtos aqui.
-        </Text>
+        <EmptyState
+          icon="storefront-outline"
+          message="Conecte uma loja Shopee ou Mercado Livre na tela Início pra ver seus produtos aqui."
+        />
       )}
 
       {loadState === 'error' && (
-        <View className="mt-8 items-center gap-3">
-          <Text className="text-sm text-lucrei-textMuted">Não foi possível carregar seus produtos.</Text>
-          <Pressable onPress={() => load()} className="rounded-xl bg-lucrei-surface px-4 py-2">
-            <Text className="text-sm text-lucrei-gold">Tentar de novo</Text>
-          </Pressable>
-        </View>
+        <EmptyState icon="cloud-offline-outline" message="Não foi possível carregar seus produtos.">
+          <Button
+            label="Tentar de novo"
+            variant="outline"
+            size="sm"
+            fullWidth={false}
+            style={{ alignSelf: 'center' }}
+            onPress={() => load()}
+          />
+        </EmptyState>
       )}
 
       {loadState === 'ready' && selectedShop && (
         <>
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Buscar produto pelo nome..."
-            placeholderTextColor={Colors.textMuted}
-            className="mt-4 rounded-xl border border-lucrei-border bg-lucrei-surface px-4 py-3 text-sm text-lucrei-text"
-          />
+          <View
+            className="mt-4 flex-row items-center gap-2.5 rounded-2xl border px-4"
+            style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+            <Ionicons name="search" size={16} color={Colors.textMuted} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Buscar produto pelo nome..."
+              placeholderTextColor={Colors.textMuted}
+              className="flex-1 py-3 text-sm text-lucrei-text"
+              style={webNoOutline}
+            />
+          </View>
 
           {selected.size === 0 && missingCostProducts.length >= MISSING_COST_NUDGE_THRESHOLD && (
             <GlassCard className="mt-3 flex-row items-center gap-3 p-3" borderRadius={16}>
-              <Text className="flex-1 text-xs text-lucrei-textMuted">
+              <View
+                className="h-9 w-9 items-center justify-center rounded-full"
+                style={{ backgroundColor: `${Colors.gold}1F` }}>
+                <Ionicons name="alert-circle" size={18} color={Colors.gold} />
+              </View>
+              <Text className="flex-1 text-xs leading-4 text-lucrei-text">
                 {missingCostProducts.length} produtos sem custo cadastrado — selecionar todos pra aplicar um valor de
                 uma vez?
               </Text>
-              <Pressable onPress={handleSelectMissingCost} className="rounded-xl bg-lucrei-surfaceAlt px-3 py-2">
-                <Text className="text-xs font-bold text-lucrei-gold">Selecionar</Text>
-              </Pressable>
+              <Button
+                label="Selecionar"
+                variant="outline"
+                size="sm"
+                fullWidth={false}
+                style={{ alignSelf: 'center' }}
+                onPress={handleSelectMissingCost}
+              />
             </GlassCard>
           )}
 
@@ -703,14 +813,16 @@ export default function ProdutosScreen() {
                 size={18}
                 color={allFilteredSelected ? Colors.gold : Colors.textMuted}
               />
-              <Text className="text-xs text-lucrei-textMuted">Selecionar todos</Text>
+              <Text className="text-xs font-semibold text-lucrei-textMuted">Selecionar todos</Text>
             </Pressable>
           )}
 
           {selected.size > 0 && (
-            <View className="mt-3 gap-2 rounded-2xl border border-lucrei-gold bg-lucrei-surface p-3">
+            <View
+              className="mt-3 gap-2 rounded-2xl border p-3"
+              style={{ borderColor: `${Colors.gold}80`, backgroundColor: `${Colors.gold}14` }}>
               <View className="flex-row items-center gap-2">
-                <Text className="text-xs text-lucrei-text">
+                <Text className="text-xs font-bold text-lucrei-text">
                   {selected.size === 1 ? '1 selecionado' : `${selected.size} selecionados`}
                 </Text>
                 <TextInput
@@ -720,13 +832,20 @@ export default function ProdutosScreen() {
                   placeholder="Custo (R$)"
                   placeholderTextColor={Colors.textMuted}
                   keyboardType="decimal-pad"
-                  className="flex-1 rounded-xl border border-lucrei-border bg-lucrei-bg px-3 py-2 text-sm text-lucrei-text"
+                  className="flex-1 rounded-xl border px-3 py-2 text-sm font-semibold text-lucrei-text"
+                  style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surface}CC` }}
                 />
-                <Pressable onPress={handleApplyBulkCost} disabled={saving} className="rounded-xl bg-lucrei-gold px-3 py-2">
-                  <Text className="text-xs font-bold text-lucrei-onGold">Aplicar</Text>
-                </Pressable>
+                <Button
+                  label="Aplicar"
+                  variant="outline"
+                  size="sm"
+                  fullWidth={false}
+                  style={{ alignSelf: 'center' }}
+                  onPress={handleApplyBulkCost}
+                  disabled={saving}
+                />
               </View>
-              <Text className="text-[11px] text-lucrei-textMuted">
+              <Text className="text-[11px] leading-4 text-lucrei-textMuted">
                 Aplicar só preenche o campo de cada produto — role até o fim e toque em “Salvar tudo” pra confirmar.
               </Text>
             </View>
@@ -768,34 +887,31 @@ export default function ProdutosScreen() {
             }
             ListEmptyComponent={
               products.length === 0 ? (
-                <Text className="text-sm text-lucrei-textMuted">Nenhum produto ativo encontrado na sua loja.</Text>
+                <EmptyState icon="cube-outline" message="Nenhum produto ativo encontrado na sua loja." />
               ) : (
-                <Text className="text-sm text-lucrei-textMuted">Nenhum produto encontrado pra "{search}".</Text>
+                <EmptyState icon="search-outline" message={`Nenhum produto encontrado pra "${search}".`} />
               )
             }
           />
 
           {pendingChanges.length > 0 && (
-            <View className="flex-row items-center gap-3 rounded-2xl border border-lucrei-gold bg-lucrei-surface p-3">
-              <Text className="flex-1 text-sm text-lucrei-text">
+            <GlassCard tone="gold" className="flex-row items-center gap-3 p-3" borderRadius={20}>
+              <Text className="flex-1 text-sm font-semibold text-lucrei-text">
                 {saving
                   ? `Salvando ${pendingChanges.length === 1 ? '1 custo' : `${pendingChanges.length} custos`}...`
                   : pendingChanges.length === 1
                     ? '1 custo alterado'
                     : `${pendingChanges.length} custos alterados`}
               </Text>
-              <Pressable
+              <Button
+                label="Salvar tudo"
+                icon="checkmark"
+                fullWidth={false}
+                style={{ alignSelf: 'center' }}
                 onPress={handleSaveAll}
-                disabled={saving}
-                className="items-center justify-center rounded-xl bg-lucrei-gold px-4 py-2.5"
-                style={{ opacity: saving ? 0.6 : 1 }}>
-                {saving ? (
-                  <ActivityIndicator size="small" color={Colors.onGold} />
-                ) : (
-                  <Text className="text-sm font-bold text-lucrei-onGold">Salvar tudo</Text>
-                )}
-              </Pressable>
-            </View>
+                loading={saving}
+              />
+            </GlassCard>
           )}
         </>
       )}

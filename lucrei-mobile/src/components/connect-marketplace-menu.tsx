@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -8,12 +9,12 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type DimensionValue,
 } from 'react-native';
 
+import { Text } from '@/components/text';
 import { MarketplaceBadge } from '@/components/marketplace-badge';
 import { getMarketplaceAvailability, type MarketplaceAvailability, type Shop } from '@/lib/api';
 import type { Marketplace } from '@/lib/marketplace';
@@ -48,6 +49,10 @@ const MAX_RADIUS = 125;
 const MIN_RADIUS = 92;
 const STAGGER_MS = 40;
 const USE_NATIVE = Platform.OS !== 'web';
+// Mesmas medidas do Button tamanho "lg" (ver button.tsx) - o gatilho é a
+// ação principal da Início e tem que ler igual aos outros botões dourados.
+const TRIGGER_HEIGHT = 54;
+const TRIGGER_RADIUS = 16;
 
 // Ângulos em graus, 0 = direita, negativo = pra cima. Gerados a partir da
 // quantidade de opções (em vez de array fixo) pra não descompassar o número
@@ -232,14 +237,62 @@ export function ConnectMarketplaceMenu({
         disabled={busy}
         accessibilityRole="button"
         accessibilityState={{ expanded: open, busy }}
-        className="flex-row items-center justify-center gap-2 self-center rounded-full bg-lucrei-gold px-6 py-4"
+        className="self-center"
         style={({ pressed }) => ({ width, opacity: busy ? 0.7 : pressed ? 0.9 : 1 })}>
+        {/* Mesmo acabamento do Button "primary" (degradê + fio de luz em
+            cima). Não dá pra trocar pelo Button em si: o gatilho precisa do
+            ref (measureInWindow posiciona o menu radial) e do chevron
+            animado. O visual fica nessa View de dentro, e não no style do
+            Pressable: style em forma de função junto com className não é
+            aplicado na web (o botão ficava sem altura/borda nenhuma). Cada
+            camada com o próprio raio, sem overflow hidden, pra não cortar o
+            brilho dourado de fora. */}
+        <View
+          className="flex-row items-center justify-center gap-2 px-6"
+          style={{
+            height: TRIGGER_HEIGHT,
+            borderRadius: TRIGGER_RADIUS,
+            borderWidth: 1,
+            borderColor: Colors.goldBright,
+            // Cor sólida por baixo do degradê - se o degradê demorar um
+            // quadro pra pintar, o botão já nasce dourado em vez de
+            // transparente.
+            backgroundColor: Colors.gold,
+            shadowColor: Colors.gold,
+            shadowOpacity: busy ? 0 : 0.35,
+            shadowRadius: 14,
+            shadowOffset: { width: 0, height: 6 },
+            elevation: busy ? 0 : 6,
+          }}>
+        <LinearGradient
+          colors={[Colors.goldBright, Colors.gold, Colors.goldDeep]}
+          locations={[0, 0.45, 1]}
+          start={{ x: 0.2, y: 0 }}
+          end={{ x: 0.8, y: 1 }}
+          style={[StyleSheet.absoluteFill, { borderRadius: TRIGGER_RADIUS - 1 }]}
+          pointerEvents="none"
+        />
+        <LinearGradient
+          colors={['#FFFFFF66', '#FFFFFF00']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            right: 0,
+            height: TRIGGER_HEIGHT / 2,
+            borderTopLeftRadius: TRIGGER_RADIUS - 1,
+            borderTopRightRadius: TRIGGER_RADIUS - 1,
+          }}
+          pointerEvents="none"
+        />
         {busy ? (
           <ActivityIndicator color={Colors.onGold} />
         ) : (
           <Ionicons name="storefront-outline" size={18} color={Colors.onGold} />
         )}
-        <Text className="text-sm font-semibold text-lucrei-onGold" numberOfLines={1}>
+        <Text className="text-base font-bold text-lucrei-onGold" numberOfLines={1}>
           {busy ? 'Conectando...' : 'Conectar marketplace'}
         </Text>
         {!busy && (
@@ -247,6 +300,7 @@ export function ConnectMarketplaceMenu({
             <Ionicons name="chevron-down" size={16} color={Colors.onGold} />
           </Animated.View>
         )}
+        </View>
       </Pressable>
 
       <Modal
@@ -417,6 +471,8 @@ function RadialRing({
           accessibilityLabel="Fechar menu de marketplaces"
           className="h-full w-full items-center justify-center rounded-full bg-lucrei-gold"
           style={{
+            borderWidth: 1,
+            borderColor: Colors.goldBright,
             shadowColor: Colors.gold,
             shadowOpacity: 0.6,
             shadowRadius: 18,
@@ -424,6 +480,14 @@ function RadialRing({
             elevation: 14,
             ...(Platform.OS === 'web' ? ({ boxShadow: `0 0 0 6px ${hexToRgba(Colors.gold, 0.18)}, 0 0 32px ${glow}`, cursor: 'pointer' } as object) : null),
           }}>
+          <LinearGradient
+            colors={[Colors.goldBright, Colors.gold, Colors.goldDeep]}
+            locations={[0, 0.45, 1]}
+            start={{ x: 0.2, y: 0 }}
+            end={{ x: 0.8, y: 1 }}
+            style={[StyleSheet.absoluteFill, { borderRadius: HUB_SIZE / 2 }]}
+            pointerEvents="none"
+          />
           <Animated.View
             style={{ transform: [{ rotate: hub.interpolate({ inputRange: [0, 1], outputRange: ['-90deg', '0deg'] }) }] }}>
             <Ionicons name="close" size={28} color={Colors.onGold} />
@@ -479,8 +543,8 @@ function Orb({
         style={{
           width: ORB_SIZE,
           height: ORB_SIZE,
-          borderWidth: 2,
-          borderColor: available ? Colors.gold : Colors.border,
+          borderWidth: active ? 2 : 1.5,
+          borderColor: available ? (active ? Colors.goldBright : Colors.gold) : Colors.border,
           shadowColor: Colors.gold,
           shadowOpacity: active ? 0.7 : available ? 0.25 : 0,
           shadowRadius: active ? 20 : 10,
@@ -520,7 +584,7 @@ function Orb({
         )}
       </View>
       <Text
-        className="mt-1.5 text-center text-xs font-semibold"
+        className="mt-2 text-center text-xs font-bold"
         style={{ color: active ? Colors.gold : '#FFFFFF' }}
         numberOfLines={1}>
         {option.name}

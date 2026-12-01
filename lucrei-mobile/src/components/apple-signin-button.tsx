@@ -2,8 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, Text } from 'react-native';
+import { ActivityIndicator, Platform, Pressable } from 'react-native';
 
+import { Text } from '@/components/text';
 import { signInWithAppleWeb } from '@/lib/apple-web-auth';
 import { useAppTheme } from '@/lib/theme';
 
@@ -107,8 +108,12 @@ export function AppleSignInButton({
       // grande" comparado ao do Google. Padding menor só na web pra ficar
       // visualmente parecido; mobile mantém o alvo de toque maior de
       // propósito.
-      className="mt-3 flex-row items-center justify-center gap-2 rounded-2xl border border-lucrei-border py-2.5"
-      style={{ opacity: submitting ? 0.6 : 1, backgroundColor: Colors.surface }}>
+      className="mt-3 flex-row items-center justify-center gap-2 rounded-2xl border py-2.5"
+      style={{
+        opacity: submitting ? 0.6 : 1,
+        backgroundColor: `${Colors.surfaceAlt}CC`,
+        borderColor: `${Colors.text}24`,
+      }}>
       {submitting ? (
         <ActivityIndicator color={Colors.text} />
       ) : (

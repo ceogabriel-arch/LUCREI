@@ -1,4 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -7,19 +9,21 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
-  Text,
-  TextInput,
   type TextStyle,
   View,
 } from 'react-native';
 
+import { Text, TextInput } from '@/components/text';
 import { BlurredValue } from '@/components/blurred-value';
+import { Button } from '@/components/button';
 import { DailyProfitChart } from '@/components/daily-profit-chart';
 import { GlassCard } from '@/components/glass-card';
 import { HistoryBackfillCard, supportsHistoryBackfill } from '@/components/history-backfill-card';
 import { MissingCostList } from '@/components/missing-cost-list';
+import { PageHeader, SectionTitle } from '@/components/page-header';
 import { PastDueBanner } from '@/components/past-due-banner';
 import { PendingOrdersModal } from '@/components/pending-orders-modal';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ShopPicker } from '@/components/shop-picker';
 import { UsageBar } from '@/components/usage-bar';
@@ -78,18 +82,102 @@ const MONTH_NAMES = [
 
 type ReportMode = 'month' | 'year' | 'lifetime';
 
+// Seletor segmentado (padrão "Chip/seletor segmentado" do DESIGN.md): trilho
+// de vidro com o item ativo em dourado. Só visual - quem chama continua dono
+// do estado e do que acontece no toque.
+function Segmented<T extends string>({
+  options,
+  value,
+  onChange,
+  labelFor,
+  disabled = false,
+}: {
+  options: readonly T[];
+  value: T;
+  onChange: (option: T) => void;
+  labelFor?: (option: T) => string;
+  disabled?: boolean;
+}) {
+  const Colors = useColors();
+  return (
+    <View
+      className="flex-row self-start rounded-2xl border p-1"
+      style={{
+        borderColor: `${Colors.text}1F`,
+        backgroundColor: `${Colors.surfaceAlt}99`,
+        opacity: disabled ? 0.5 : 1,
+        flexShrink: 1,
+      }}>
+      {options.map((option) => {
+        const active = option === value;
+        return (
+          <Pressable
+            key={option}
+            onPress={() => onChange(option)}
+            disabled={disabled}
+            className="items-center justify-center rounded-xl px-3"
+            style={{ minHeight: 36, backgroundColor: active ? Colors.gold : 'transparent' }}>
+            <Text
+              className={`text-xs ${active ? 'font-bold' : 'font-medium'}`}
+              style={{ color: active ? Colors.onGold : Colors.textMuted }}
+              numberOfLines={1}>
+              {labelFor ? labelFor(option) : option}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+// Barra proporcional com degradê e ponta arredondada. pct fora de 0-100
+// (ex: lucro negativo) só é limitado no DESENHO - o número mostrado ao lado
+// continua sendo o original.
+function GradientBar({ pct, color, height = 8 }: { pct: number; color: string; height?: number }) {
+  const Colors = useColors();
+  const width = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+  return (
+    <View style={{ height, borderRadius: 999, overflow: 'hidden', backgroundColor: `${Colors.text}14` }}>
+      {width > 0 && (
+        <LinearGradient
+          colors={[`${color}8C`, color]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 0 }}
+          style={{ width: `${width}%`, height: '100%', borderRadius: 999 }}
+        />
+      )}
+    </View>
+  );
+}
+
+// Ícone dentro de um círculo translúcido - estados vazio/erro/bloqueado.
+function IconHalo({ name, color, size = 56 }: { name: keyof typeof Ionicons.glyphMap; color: string; size?: number }) {
+  return (
+    <View
+      className="items-center justify-center rounded-full"
+      style={{ width: size, height: size, backgroundColor: `${color}1F` }}>
+      <Ionicons name={name} size={Math.round(size * 0.42)} color={color} />
+    </View>
+  );
+}
+
 function CostBar({ label, value, total, color }: { label: string; value: number; total: number; color: string }) {
   const pct = total > 0 ? (value / total) * 100 : 0;
   return (
-    <View className="mb-3">
-      <View className="flex-row items-center justify-between">
-        <Text className="text-xs text-lucrei-textMuted">{label}</Text>
-        <Text className="text-xs text-lucrei-text">
+    <View className="mb-4">
+      <View className="flex-row items-center justify-between gap-3">
+        <View className="flex-1 flex-row items-center gap-2">
+          <View className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+          <Text className="flex-1 text-xs text-lucrei-textMuted" numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+        <Text className="text-xs font-semibold text-lucrei-text">
           {formatBRL(value)} · {pct.toFixed(0)}%
         </Text>
       </View>
-      <View className="mt-1.5 h-2 overflow-hidden rounded-full bg-lucrei-surfaceAlt">
-        <View style={{ width: `${pct}%`, height: '100%', backgroundColor: color, borderRadius: 999 }} />
+      <View className="mt-2">
+        <GradientBar pct={pct} color={color} />
       </View>
     </View>
   );
@@ -137,7 +225,7 @@ function AbcBadge({ cls }: { cls: AbcClass }) {
   const Colors = useColors();
   return (
     <View
-      className="h-7 w-7 items-center justify-center rounded-full"
+      className="h-7 w-7 items-center justify-center rounded-lg"
       style={{ backgroundColor: getAbcBackground(cls, Colors) }}>
       <Text className="text-xs font-bold" style={{ color: getAbcInk(cls, Colors) }}>
         {cls}
@@ -146,27 +234,94 @@ function AbcBadge({ cls }: { cls: AbcClass }) {
   );
 }
 
-function AbcRow({ item }: { item: { product: ShopeeProduct; cls: AbcClass; revenue: number } }) {
+function AbcRow({
+  item,
+  max,
+  divider,
+}: {
+  item: { product: ShopeeProduct; cls: AbcClass; revenue: number };
+  // Maior faturamento da lista - só pra desenhar a barra proporcional.
+  max: number;
+  divider: boolean;
+}) {
+  const Colors = useColors();
   return (
-    <View className="flex-row items-center gap-3 rounded-xl border border-lucrei-border bg-lucrei-surface px-3 py-2.5">
+    <View
+      className="flex-row items-center gap-3 py-3"
+      style={divider ? { borderTopWidth: 1, borderTopColor: `${Colors.text}14` } : undefined}>
       <AbcBadge cls={item.cls} />
-      <Text className="flex-1 text-sm text-lucrei-text" numberOfLines={1}>
-        {item.product.name}
+      <View className="flex-1">
+        <Text className="text-sm text-lucrei-text" numberOfLines={1}>
+          {item.product.name}
+        </Text>
+        <View className="mt-1.5">
+          <GradientBar
+            pct={max > 0 ? (item.revenue / max) * 100 : 0}
+            color={getAbcBackground(item.cls, Colors)}
+            height={4}
+          />
+        </View>
+      </View>
+      <Text className="text-sm font-semibold text-lucrei-text" style={{ minWidth: 78, textAlign: 'right' }}>
+        {formatBRL(item.revenue)}
       </Text>
-      <Text className="text-sm text-lucrei-textMuted">{formatBRL(item.revenue)}</Text>
     </View>
   );
 }
 
-function ProductRankRow({ product }: { product: ShopeeProduct }) {
+function ProductRankRow({
+  product,
+  rank,
+  max,
+  divider,
+  highlight = false,
+}: {
+  product: ShopeeProduct;
+  rank: number;
+  // Maior lucro/prejuízo (em valor absoluto) da lista - só pra barra proporcional.
+  max: number;
+  divider: boolean;
+  // 1º lugar da lista de mais lucrativos ganha o chip dourado.
+  highlight?: boolean;
+}) {
   const Colors = useColors();
   const positive = (product.profit ?? 0) >= 0;
+  const tint = positive ? Colors.success : Colors.danger;
   return (
-    <View className="flex-row items-center justify-between rounded-xl border border-lucrei-border bg-lucrei-surface px-3.5 py-3">
-      <Text className="flex-1 pr-3 text-sm text-lucrei-text" numberOfLines={1}>
-        {product.name}
-      </Text>
-      <Text className="text-sm font-semibold" style={{ color: positive ? Colors.success : Colors.danger }}>
+    <View
+      className="flex-row items-center gap-3 py-3"
+      style={divider ? { borderTopWidth: 1, borderTopColor: `${Colors.text}14` } : undefined}>
+      <View
+        className="h-6 w-6 items-center justify-center rounded-lg"
+        style={{ backgroundColor: highlight ? Colors.gold : `${Colors.text}14` }}>
+        <Text className="text-[11px] font-bold" style={{ color: highlight ? Colors.onGold : Colors.textMuted }}>
+          {rank}
+        </Text>
+      </View>
+      {product.image ? (
+        <Image
+          source={{ uri: product.image }}
+          style={{ width: 40, height: 40, borderRadius: 10 }}
+          cachePolicy="memory-disk"
+          contentFit="cover"
+          transition={150}
+        />
+      ) : (
+        <View
+          className="h-10 w-10 items-center justify-center rounded-[10px]"
+          style={{ backgroundColor: `${Colors.surfaceAlt}99` }}>
+          <Ionicons name="cube-outline" size={16} color={Colors.textMuted} />
+        </View>
+      )}
+      <View className="flex-1">
+        <Text className="text-sm text-lucrei-text" numberOfLines={1}>
+          {product.name}
+        </Text>
+        <View className="mt-1.5">
+          <GradientBar pct={max > 0 ? (Math.abs(product.profit ?? 0) / max) * 100 : 0} color={tint} height={4} />
+        </View>
+      </View>
+      <Text className="text-sm font-semibold" style={{ color: tint, minWidth: 78, textAlign: 'right' }}>
         {formatBRL(product.profit ?? 0)}
       </Text>
     </View>
@@ -353,55 +508,62 @@ function ProductReportCard({
     }
   }
 
-  return (
-    <GlassCard className="p-4" borderRadius={16}>
-      <Text className="mb-3 text-sm font-medium text-lucrei-text">Relatório por produto</Text>
+  const hairline = `${Colors.text}14`;
 
-      <View className="mb-3 flex-row items-center gap-2">
-        <View className="flex-row self-start rounded-full bg-lucrei-surfaceAlt p-1" style={{ opacity: loadingCounts ? 0.5 : 1 }}>
-          {PRODUCT_REPORT_PERIODS.map((p) => {
-            const active = p === period;
-            return (
-              <Pressable
-                key={p}
-                onPress={() => setPeriod(p)}
-                disabled={loadingCounts}
-                className="rounded-full px-3 py-1.5"
-                style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
-                <Text className="text-xs font-medium" style={{ color: active ? Colors.onGold : Colors.textMuted }}>
-                  {p}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+  return (
+    <View className="gap-3">
+    <SectionTitle>Relatório por produto</SectionTitle>
+    <GlassCard className="p-4">
+      <View className="mb-4 flex-row items-center gap-2">
+        <Segmented options={PRODUCT_REPORT_PERIODS} value={period} onChange={setPeriod} disabled={loadingCounts} />
         {loadingCounts && <ActivityIndicator size="small" color={Colors.gold} />}
       </View>
 
       {selected ? (
         <View>
-          <View className="flex-row items-center justify-between">
-            <Text className="flex-1 pr-3 text-sm font-medium text-lucrei-text" numberOfLines={2}>
+          <View className="flex-row items-center gap-3">
+            {selected.image ? (
+              <Image
+                source={{ uri: selected.image }}
+                style={{ width: 44, height: 44, borderRadius: 12 }}
+                cachePolicy="memory-disk"
+                contentFit="cover"
+                transition={150}
+              />
+            ) : (
+              <View
+                className="h-11 w-11 items-center justify-center rounded-xl"
+                style={{ backgroundColor: `${Colors.surfaceAlt}99` }}>
+                <Ionicons name="cube-outline" size={18} color={Colors.textMuted} />
+              </View>
+            )}
+            <Text className="flex-1 text-sm font-semibold text-lucrei-text" numberOfLines={2}>
               {selected.name}
               {selected.shopName ? ` · ${selected.shopName}` : ''}
             </Text>
-            <Pressable onPress={handleClear} hitSlop={8}>
-              <Ionicons name="close-circle" size={20} color={Colors.textMuted} />
+            <Pressable
+              onPress={handleClear}
+              hitSlop={8}
+              className="h-9 w-9 items-center justify-center rounded-full border"
+              style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+              <Ionicons name="close" size={16} color={Colors.textMuted} />
             </Pressable>
           </View>
 
-          <View className="mt-3 gap-1.5 border-t border-lucrei-border pt-3">
-            <View className="flex-row items-center justify-between">
+          <View className="mt-4 border-t" style={{ borderTopColor: hairline }}>
+            <View className="flex-row items-center justify-between py-3">
               <Text className="text-xs text-lucrei-textMuted">Faturamento no período</Text>
               {blurred ? (
                 <BlurredValue width={70} />
               ) : loadingReport || !report ? (
                 <ActivityIndicator size="small" color={Colors.gold} />
               ) : (
-                <Text className="text-sm text-lucrei-text">{formatBRL(report.revenue)}</Text>
+                <Text className="text-sm font-semibold text-lucrei-text">{formatBRL(report.revenue)}</Text>
               )}
             </View>
-            <View className="flex-row items-center justify-between">
+            <View
+              className="flex-row items-center justify-between py-3"
+              style={{ borderTopWidth: 1, borderTopColor: hairline }}>
               <Text className="text-xs text-lucrei-textMuted">Lucro no período</Text>
               {blurred ? (
                 <BlurredValue width={90} height={16} />
@@ -409,26 +571,30 @@ function ProductReportCard({
                 <ActivityIndicator size="small" color={Colors.gold} />
               ) : (
                 <Text
-                  className="text-base font-bold"
+                  className="font-display text-xl font-bold"
                   style={{ color: (report.profit ?? 0) >= 0 ? Colors.success : Colors.danger }}>
                   {formatBRL(report.profit ?? 0)}
                 </Text>
               )}
             </View>
-            <View className="flex-row items-center justify-between">
+            <View
+              className="flex-row items-center justify-between py-3"
+              style={{ borderTopWidth: 1, borderTopColor: hairline }}>
               <Text className="text-xs text-lucrei-textMuted">Quantidade vendida</Text>
-              <Text className="text-sm text-lucrei-text">{loadingReport || !report ? '–' : report.quantitySold}</Text>
+              <Text className="text-sm font-semibold text-lucrei-text">
+                {loadingReport || !report ? '–' : report.quantitySold}
+              </Text>
             </View>
           </View>
           {report && report.itemsMissingCost > 0 && (
-            <Text className="mt-2 text-xs text-lucrei-textMuted">
+            <Text className="mt-1 text-xs leading-4 text-lucrei-textMuted">
               Esse produto ainda não tem custo cadastrado, por isso o lucro não aparece.
             </Text>
           )}
 
           {report && report.pendingOrders.length > 0 && (
-            <View className="mt-3 gap-1.5 border-t border-lucrei-border pt-3">
-              <Text className="text-xs text-lucrei-textMuted">
+            <View className="mt-3 gap-2 border-t pt-3" style={{ borderTopColor: hairline }}>
+              <Text className="text-xs font-semibold text-lucrei-textMuted">
                 + {report.pendingOrders.length}{' '}
                 {report.pendingOrders.length === 1 ? 'pedido ainda não concluído' : 'pedidos ainda não concluídos'}
               </Text>
@@ -446,31 +612,37 @@ function ProductReportCard({
                     <Text className="flex-1 pr-3 text-xs text-lucrei-text" numberOfLines={1}>
                       {statusLabels[order.status] ?? order.status}
                     </Text>
-                    <Text className="text-xs text-lucrei-textMuted">x{order.quantity}</Text>
+                    <Text className="text-xs font-semibold text-lucrei-textMuted">x{order.quantity}</Text>
                   </View>
                 );
               })}
             </View>
           )}
 
-          <Pressable
-            onPress={handleExport}
-            disabled={exporting}
-            className="mt-3 flex-row items-center justify-center gap-2 rounded-xl bg-lucrei-surfaceAlt px-4 py-3"
-            style={{ opacity: exporting ? 0.6 : 1 }}>
+          {/* Conteúdo próprio (em vez de loading={...}) pra manter o texto
+              visível ao lado do spinner enquanto exporta, igual era antes. */}
+          <Button label="Exportar Excel" variant="secondary" onPress={handleExport} disabled={exporting} className="mt-4">
             {exporting ? (
               <ActivityIndicator size="small" color={Colors.gold} />
             ) : (
               <Ionicons name="grid-outline" size={16} color={Colors.gold} />
             )}
-            <Text className="text-sm font-medium text-lucrei-gold">Exportar Excel</Text>
-          </Pressable>
+            <Text className="text-sm font-bold text-lucrei-gold" numberOfLines={1}>
+              Exportar Excel
+            </Text>
+          </Button>
         </View>
       ) : (
         <View>
           <View
-            className="flex-row items-center rounded-xl border border-lucrei-border bg-lucrei-bg px-3.5"
-            style={{ opacity: loadingCounts ? 0.6 : 1 }}>
+            className="flex-row items-center gap-2.5 rounded-2xl border px-3.5"
+            style={{
+              borderColor: `${Colors.text}1F`,
+              backgroundColor: `${Colors.surfaceAlt}99`,
+              minHeight: 46,
+              opacity: loadingCounts ? 0.6 : 1,
+            }}>
+            <Ionicons name="search" size={16} color={Colors.textMuted} />
             <TextInput
               value={query}
               onChangeText={setQuery}
@@ -489,7 +661,9 @@ function ProductReportCard({
             <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.textMuted} />
           </View>
           {matches.length > 0 && (
-            <View className="mt-2 overflow-hidden rounded-xl bg-lucrei-surface">
+            <View
+              className="mt-2 overflow-hidden rounded-2xl border"
+              style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
               <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                 {matches.map((product, index) => {
                   const key = keyFor(product);
@@ -499,8 +673,11 @@ function ProductReportCard({
                     <View
                       key={`${key}-${index}`}
                       className="flex-row items-center"
-                      style={index > 0 ? { borderTopWidth: 1, borderTopColor: Colors.border } : undefined}>
-                      <Pressable onPress={() => toggleChecked(key)} hitSlop={8} className="px-3 py-2.5">
+                      style={[
+                        isChecked ? { backgroundColor: `${Colors.gold}14` } : undefined,
+                        index > 0 ? { borderTopWidth: 1, borderTopColor: hairline } : undefined,
+                      ]}>
+                      <Pressable onPress={() => toggleChecked(key)} hitSlop={8} className="px-3 py-3">
                         <Ionicons
                           name={isChecked ? 'checkbox' : 'square-outline'}
                           size={19}
@@ -509,7 +686,7 @@ function ProductReportCard({
                       </Pressable>
                       <Pressable
                         onPress={() => handleSelect(product)}
-                        className="flex-1 flex-row items-center justify-between py-2.5 pr-3.5">
+                        className="flex-1 flex-row items-center justify-between py-3 pr-3.5">
                         <Text className="flex-1 pr-3 text-sm text-lucrei-text" numberOfLines={1}>
                           {product.name}
                           {product.shopName ? ` · ${product.shopName}` : ''}
@@ -517,7 +694,7 @@ function ProductReportCard({
                         {loadingCounts ? (
                           <ActivityIndicator size="small" color={Colors.textMuted} />
                         ) : (
-                          <Text className="text-xs text-lucrei-textMuted">
+                          <Text className="text-xs font-semibold text-lucrei-textMuted">
                             {orders} {orders === 1 ? 'pedido' : 'pedidos'}
                           </Text>
                         )}
@@ -533,24 +710,26 @@ function ProductReportCard({
           )}
 
           {checked.size > 0 && (
-            <Pressable
+            <Button
+              label={`Exportar ${checked.size} ${checked.size === 1 ? 'produto' : 'produtos'}`}
+              variant="secondary"
               onPress={handleExportSelected}
               disabled={exportingSelected}
-              className="mt-3 flex-row items-center justify-center gap-2 rounded-xl bg-lucrei-surfaceAlt px-4 py-3"
-              style={{ opacity: exportingSelected ? 0.6 : 1 }}>
+              className="mt-3">
               {exportingSelected ? (
                 <ActivityIndicator size="small" color={Colors.gold} />
               ) : (
                 <Ionicons name="grid-outline" size={16} color={Colors.gold} />
               )}
-              <Text className="text-sm font-medium text-lucrei-gold">
+              <Text className="text-sm font-bold text-lucrei-gold" numberOfLines={1}>
                 Exportar {checked.size} {checked.size === 1 ? 'produto' : 'produtos'}
               </Text>
-            </Pressable>
+            </Button>
           )}
         </View>
       )}
     </GlassCard>
+    </View>
   );
 }
 
@@ -706,72 +885,99 @@ function ReportRangeCard({
   const label =
     mode === 'lifetime' ? 'Desde que conectei' : mode === 'year' ? String(year) : `${MONTH_NAMES[month - 1]} de ${year}`;
 
-  return (
-    <GlassCard className="p-4" borderRadius={16}>
-      <Text className="mb-3 text-sm font-medium text-lucrei-text">Relatório por período</Text>
+  const hairline = `${Colors.text}14`;
+  const tileStyle = { borderColor: hairline, backgroundColor: `${Colors.surfaceAlt}66` };
 
-      <View className="flex-row gap-2">
-        {(['month', 'year', 'lifetime'] as ReportMode[]).map((m) => (
-          <Pressable
-            key={m}
-            onPress={() => setMode(m)}
-            className="rounded-full px-3.5 py-1.5"
-            style={{ backgroundColor: mode === m ? Colors.gold : Colors.surfaceAlt }}>
-            <Text className="text-xs font-medium" style={{ color: mode === m ? Colors.onGold : Colors.textMuted }}>
-              {m === 'month' ? 'Mês' : m === 'year' ? 'Ano' : 'Desde que conectei'}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+  return (
+    <View className="gap-3">
+    <SectionTitle>Relatório por período</SectionTitle>
+    {/* Único card dourado da tela: é onde mora o número principal (lucro do
+        período escolhido). */}
+    <GlassCard className="p-4" tone="gold">
+      <Segmented
+        options={['month', 'year', 'lifetime'] as ReportMode[]}
+        value={mode}
+        onChange={setMode}
+        labelFor={(m) => (m === 'month' ? 'Mês' : m === 'year' ? 'Ano' : 'Desde que conectei')}
+      />
 
       {mode !== 'lifetime' ? (
-        <View className="mt-3 flex-row items-center justify-center gap-4">
-          <Pressable onPress={goPrev} hitSlop={8}>
+        <View className="mt-4 flex-row items-center justify-between rounded-2xl border p-1.5" style={tileStyle}>
+          <Pressable
+            onPress={goPrev}
+            hitSlop={8}
+            className="h-9 w-9 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${Colors.text}14` }}>
             <Ionicons name="chevron-back" size={18} color={Colors.text} />
           </Pressable>
-          <Text className="text-sm font-medium text-lucrei-text">{label}</Text>
-          <Pressable onPress={goNext} disabled={nextDisabled} hitSlop={8} style={{ opacity: nextDisabled ? 0.3 : 1 }}>
+          <Text className="font-display text-sm font-semibold text-lucrei-text">{label}</Text>
+          <Pressable
+            onPress={goNext}
+            disabled={nextDisabled}
+            hitSlop={8}
+            className="h-9 w-9 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${Colors.text}14`, opacity: nextDisabled ? 0.3 : 1 }}>
             <Ionicons name="chevron-forward" size={18} color={Colors.text} />
           </Pressable>
         </View>
       ) : (
-        <Text className="mt-3 text-center text-sm font-medium text-lucrei-text">{label}</Text>
+        <View className="mt-4 items-center justify-center rounded-2xl border p-1.5" style={[tileStyle, { minHeight: 50 }]}>
+          <Text className="text-center font-display text-sm font-semibold text-lucrei-text">{label}</Text>
+        </View>
       )}
 
-      <View className="mt-4 border-t border-lucrei-border pt-3">
+      <View className="mt-5 border-t pt-5" style={{ borderTopColor: hairline }}>
         {loading ? (
-          <ActivityIndicator color={Colors.gold} />
+          <View className="items-center py-8">
+            <ActivityIndicator color={Colors.gold} />
+          </View>
         ) : summary ? (
           blurProfit ? (
-            <View className="gap-1.5">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs text-lucrei-textMuted">Faturamento</Text>
-                <BlurredValue width={70} />
+            <View>
+              <Text className="text-xs font-bold uppercase tracking-widest text-lucrei-textMuted">Lucro</Text>
+              <View className="mt-3">
+                <BlurredValue width={170} height={30} />
               </View>
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs text-lucrei-textMuted">Lucro</Text>
-                <BlurredValue width={90} height={16} />
+              <View className="mt-5 flex-row">
+                <View className="flex-1 rounded-2xl border p-3.5" style={tileStyle}>
+                  <Text className="text-xs text-lucrei-textMuted">Faturamento</Text>
+                  <View className="mt-2">
+                    <BlurredValue width={90} height={16} />
+                  </View>
+                </View>
               </View>
             </View>
           ) : (
-            <View className="gap-1.5">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs text-lucrei-textMuted">Faturamento</Text>
-                <Text className="text-sm text-lucrei-text">{formatBRL(summary.revenue)}</Text>
-              </View>
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs text-lucrei-textMuted">Lucro</Text>
-                <Text className="text-base font-bold" style={{ color: summary.profit >= 0 ? Colors.success : Colors.danger }}>
-                  {formatBRL(summary.profit)}
-                </Text>
-              </View>
-              <Text className="text-xs text-lucrei-textMuted">
-                {summary.ordersCount} {summary.ordersCount === 1 ? 'pedido' : 'pedidos'}
+            <View>
+              <Text className="text-xs font-bold uppercase tracking-widest text-lucrei-textMuted">Lucro</Text>
+              <Text
+                className="mt-1 font-display text-[34px] font-bold leading-[42px]"
+                style={{ color: summary.profit >= 0 ? Colors.success : Colors.danger }}
+                numberOfLines={1}
+                adjustsFontSizeToFit>
+                {formatBRL(summary.profit)}
               </Text>
+              <View className="mt-4 flex-row gap-3">
+                <View className="flex-1 rounded-2xl border p-3.5" style={tileStyle}>
+                  <Text className="text-xs text-lucrei-textMuted">Faturamento</Text>
+                  <Text className="mt-1 text-base font-bold text-lucrei-text" numberOfLines={1} adjustsFontSizeToFit>
+                    {formatBRL(summary.revenue)}
+                  </Text>
+                </View>
+                <View className="flex-1 rounded-2xl border p-3.5" style={tileStyle}>
+                  <Ionicons name="receipt-outline" size={15} color={Colors.textMuted} />
+                  <Text className="mt-1 text-base font-bold text-lucrei-text" numberOfLines={1} adjustsFontSizeToFit>
+                    {summary.ordersCount} {summary.ordersCount === 1 ? 'pedido' : 'pedidos'}
+                  </Text>
+                </View>
+              </View>
             </View>
           )
         ) : (
-          <Text className="text-sm text-lucrei-textMuted">Sem dados nesse período.</Text>
+          <View className="items-center gap-3 py-4">
+            <IconHalo name="calendar-outline" color={Colors.gold} size={48} />
+            <Text className="text-sm text-lucrei-textMuted">Sem dados nesse período.</Text>
+          </View>
         )}
       </View>
 
@@ -785,14 +991,14 @@ function ReportRangeCard({
           onPress={() => setPendingOrdersOpen(true)}
           hitSlop={4}
           style={({ pressed }) => [
-            { borderColor: Colors.goldDim, backgroundColor: Colors.surfaceAlt, opacity: pressed ? 0.7 : 1 },
+            { borderColor: Colors.goldDim, backgroundColor: `${Colors.surfaceAlt}99`, opacity: pressed ? 0.7 : 1 },
           ]}
-          className="mt-3 flex-row items-center justify-between rounded-2xl border border-dashed p-3.5">
+          className="mt-4 flex-row items-center justify-between rounded-2xl border border-dashed p-3.5">
           <View className="flex-1 pr-3">
-            <Text className="text-sm font-medium text-lucrei-text">+ {forecast.pendingCount}{' '}
+            <Text className="text-sm font-semibold text-lucrei-text">+ {forecast.pendingCount}{' '}
               {forecast.pendingCount === 1 ? 'pedido ainda não concluído' : 'pedidos ainda não concluídos'}
             </Text>
-            <Text className="mt-0.5 text-xs text-lucrei-textMuted">Ainda em processamento no marketplace. Toque pra ver.</Text>
+            <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">Ainda em processamento no marketplace. Toque pra ver.</Text>
           </View>
           {blurProfit ? (
             <BlurredValue width={70} />
@@ -801,6 +1007,7 @@ function ReportRangeCard({
               + {formatBRL(forecast.projectedProfit)}
             </Text>
           )}
+          <Ionicons name="chevron-forward" size={15} color={Colors.textMuted} style={{ marginLeft: 6 }} />
         </Pressable>
       )}
 
@@ -811,31 +1018,34 @@ function ReportRangeCard({
         shopId={shopId}
       />
 
+      {/* Conteúdo próprio (em vez de loading={...}) pra manter o texto
+          visível ao lado do spinner enquanto exporta, igual era antes. */}
       <View className="mt-4 flex-row gap-2">
-        <Pressable
-          onPress={handleExport}
-          disabled={exporting}
-          className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-lucrei-surfaceAlt px-4 py-3"
-          style={{ opacity: exporting ? 0.6 : 1 }}>
+        <Button label="Exportar CSV" variant="secondary" onPress={handleExport} disabled={exporting} className="flex-1">
           {exporting ? (
             <ActivityIndicator size="small" color={Colors.gold} />
           ) : (
             <Ionicons name="download-outline" size={16} color={Colors.gold} />
           )}
-          <Text className="text-sm font-medium text-lucrei-gold">Exportar CSV</Text>
-        </Pressable>
-        <Pressable
+          <Text className="text-[13px] font-bold text-lucrei-gold" numberOfLines={1} style={{ flexShrink: 1 }}>
+            Exportar CSV
+          </Text>
+        </Button>
+        <Button
+          label="Exportar Excel"
+          variant="secondary"
           onPress={handleExportExcel}
           disabled={exportingExcel}
-          className="flex-1 flex-row items-center justify-center gap-2 rounded-xl bg-lucrei-surfaceAlt px-4 py-3"
-          style={{ opacity: exportingExcel ? 0.6 : 1 }}>
+          className="flex-1">
           {exportingExcel ? (
             <ActivityIndicator size="small" color={Colors.gold} />
           ) : (
             <Ionicons name="grid-outline" size={16} color={Colors.gold} />
           )}
-          <Text className="text-sm font-medium text-lucrei-gold">Exportar Excel</Text>
-        </Pressable>
+          <Text className="text-[13px] font-bold text-lucrei-gold" numberOfLines={1} style={{ flexShrink: 1 }}>
+            Exportar Excel
+          </Text>
+        </Button>
       </View>
 
       {/* Backfill de histórico continua sendo ação de uma loja só - com
@@ -846,6 +1056,7 @@ function ReportRangeCard({
         </View>
       )}
     </GlassCard>
+    </View>
   );
 }
 
@@ -977,6 +1188,12 @@ export default function RelatoriosScreen() {
     count: abcItems.filter((i) => i.cls === cls).length,
   }));
 
+  // Só apresentação: maior valor de cada lista, pra desenhar a barra
+  // proporcional de cada linha. Nenhum número novo aparece na tela.
+  const abcMaxRevenue = abcItems.reduce((max, i) => Math.max(max, i.revenue), 0);
+  const topProfitMax = topProfitable.reduce((max, p) => Math.max(max, Math.abs(p.profit ?? 0)), 0);
+  const lossMax = lossMakers.reduce((max, p) => Math.max(max, Math.abs(p.profit ?? 0)), 0);
+
   // "Shopee" só faz sentido nesse texto quando a loja selecionada é
   // realmente uma Shopee - mesmo problema já corrigido na Início ("Líquido
   // Shopee" aparecendo pra loja Mercado Livre).
@@ -992,42 +1209,57 @@ export default function RelatoriosScreen() {
           abaixo, senão desalinha num monitor bem largo (título lá na
           esquerda, cards centralizados mais pra dentro). */}
       <View style={webCapWidth()}>
-      <Text className="text-2xl font-bold text-lucrei-text">Relatórios</Text>
-      <Text className="mt-1 text-sm text-lucrei-textMuted">Pra onde vai o seu lucro.</Text>
+      <PageHeader
+        title="Relatórios"
+        subtitle="Pra onde vai o seu lucro."
+        right={
+          loadState === 'ready' && reloading ? <ActivityIndicator size="small" color={Colors.gold} /> : undefined
+        }
+      />
       {activeShops.length > 1 && <ShopPicker />}
 
-      {loadState === 'ready' && reloading && (
-        <View className="mt-5 flex-row items-center">
-          <ActivityIndicator size="small" color={Colors.gold} />
-        </View>
-      )}
-
       {loadState === 'loading' && (
-        <View className="mt-10 items-center">
-          <ActivityIndicator color={Colors.gold} />
+        <View className="mt-12 items-center">
+          <View
+            className="h-16 w-16 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${Colors.gold}1F` }}>
+            <ActivityIndicator color={Colors.gold} />
+          </View>
         </View>
       )}
 
       {loadState === 'no-shop' && (
-        <Text className="mt-8 text-sm text-lucrei-textMuted">
-          Conecte uma loja Shopee, Mercado Livre, iFood, TikTok Shop ou 99Food na tela Início pra ver seus relatórios aqui.
-        </Text>
+        <GlassCard className="mt-8 items-center p-6">
+          <IconHalo name="storefront-outline" color={Colors.gold} size={64} />
+          <Text className="mt-4 text-center text-sm leading-5 text-lucrei-textMuted">
+            Conecte uma loja Shopee, Mercado Livre, iFood, TikTok Shop ou 99Food na tela Início pra ver seus relatórios aqui.
+          </Text>
+        </GlassCard>
       )}
 
       {loadState === 'error' && (
-        <View className="mt-8 items-center gap-3">
-          <Text className="text-sm text-lucrei-textMuted">Não foi possível carregar seus relatórios.</Text>
-          <Pressable onPress={load} className="rounded-xl bg-lucrei-surface px-4 py-2">
-            <Text className="text-sm text-lucrei-gold">Tentar de novo</Text>
-          </Pressable>
-        </View>
+        <GlassCard className="mt-8 items-center p-6">
+          <IconHalo name="cloud-offline-outline" color={Colors.danger} size={64} />
+          <Text className="mt-4 text-center text-sm leading-5 text-lucrei-textMuted">
+            Não foi possível carregar seus relatórios.
+          </Text>
+          <Button
+            label="Tentar de novo"
+            variant="outline"
+            icon="refresh"
+            onPress={load}
+            fullWidth={false}
+            style={{ alignSelf: 'center' }}
+            className="mt-4"
+          />
+        </GlassCard>
       )}
       </View>
 
       {loadState === 'ready' && summary && (
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerClassName="mt-5 gap-3 pb-8"
+          contentContainerClassName="mt-5 gap-6 pb-8"
           contentContainerStyle={webCapWidth()}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.gold} />
@@ -1037,13 +1269,15 @@ export default function RelatoriosScreen() {
               lojas) - só Exportar CSV e Sincronizar histórico continuam
               escondidos ali dentro, por serem ação de uma loja só. */}
           {token && (viewingAll ? activeShops.length > 0 : selectedShop) && (
-            <ReportRangeCard
-              token={token}
-              shopId={viewingAll ? null : selectedShop!.id}
-              connectedAt={viewingAll ? (selectedShop?.connectedAt ?? new Date().toISOString()) : selectedShop!.connectedAt}
-              provider={viewingAll ? null : selectedShop!.provider}
-              overLimit={isOverLimit}
-            />
+            <Reveal>
+              <ReportRangeCard
+                token={token}
+                shopId={viewingAll ? null : selectedShop!.id}
+                connectedAt={viewingAll ? (selectedShop?.connectedAt ?? new Date().toISOString()) : selectedShop!.connectedAt}
+                provider={viewingAll ? null : selectedShop!.provider}
+                overLimit={isOverLimit}
+              />
+            </Reveal>
           )}
 
           <PastDueBanner />
@@ -1051,118 +1285,172 @@ export default function RelatoriosScreen() {
           {usage && <UsageBar usage={usage} />}
 
           {isOverLimit ? (
-            <GlassCard className="items-center p-6" borderRadius={16}>
-              <Ionicons name="lock-closed" size={20} color={Colors.textMuted} />
-              <Text className="mt-2 text-center text-sm text-lucrei-textMuted">
-                {subscriptionAccess.isPastDue
-                  ? 'Gráficos e detalhamento de lucro ficam ocultos até você regularizar o pagamento.'
-                  : 'Gráficos e detalhamento de lucro ficam ocultos até você fazer upgrade do plano.'}
-              </Text>
-            </GlassCard>
+            <Reveal delay={60}>
+              <GlassCard className="items-center px-6 py-8">
+                <IconHalo name="lock-closed" color={Colors.gold} size={64} />
+                <Text className="mt-4 text-center text-sm leading-5 text-lucrei-textMuted">
+                  {subscriptionAccess.isPastDue
+                    ? 'Gráficos e detalhamento de lucro ficam ocultos até você regularizar o pagamento.'
+                    : 'Gráficos e detalhamento de lucro ficam ocultos até você fazer upgrade do plano.'}
+                </Text>
+              </GlassCard>
+            </Reveal>
           ) : (
             <>
               {token && products.length > 0 && (
-                <ProductReportCard
-                  token={token}
-                  fallbackShopId={viewingAll ? null : (selectedShop?.id ?? null)}
-                  products={products}
-                  blurred={isOverLimit}
-                />
+                <Reveal delay={60}>
+                  <ProductReportCard
+                    token={token}
+                    fallbackShopId={viewingAll ? null : (selectedShop?.id ?? null)}
+                    products={products}
+                    blurred={isOverLimit}
+                  />
+                </Reveal>
               )}
 
-              <GlassCard className="p-4" borderRadius={16}>
-                <Text className="text-sm font-medium text-lucrei-text">Lucro por dia</Text>
-                <DailyProfitChart data={summary.trend} />
-              </GlassCard>
+              <Reveal delay={120}>
+                <View className="gap-3">
+                  <SectionTitle>Lucro por dia</SectionTitle>
+                  <GlassCard className="p-4">
+                    <DailyProfitChart data={summary.trend} />
+                  </GlassCard>
+                </View>
+              </Reveal>
 
-              <GlassCard className="p-4" borderRadius={16}>
-                <Text className="mb-3 text-sm font-medium text-lucrei-text">Pra onde foi o dinheiro</Text>
-                {summary.revenue > 0 && (
-                  <View className="mb-4 h-3 flex-row overflow-hidden rounded-full">
-                    {[
-                      { value: summary.productCost, color: Colors.goldDim },
-                      { value: summary.shopeeFees, color: Colors.danger },
-                      { value: summary.shippingCost, color: Colors.textMuted },
-                      { value: summary.taxCost, color: Colors.danger },
-                      { value: Math.max(summary.profit, 0), color: Colors.gold },
-                    ]
-                      .filter((segment) => segment.value > 0)
-                      .map((segment, index) => (
-                        <View key={index} style={{ flex: segment.value, backgroundColor: segment.color, height: '100%' }} />
-                      ))}
-                  </View>
-                )}
-                <CostBar label="Custo do produto" value={summary.productCost} total={summary.revenue} color={Colors.goldDim} />
-                <CostBar label={`Taxas ${marketplaceLabelLower}`} value={summary.shopeeFees} total={summary.revenue} color={Colors.danger} />
-                <CostBar label="Frete" value={summary.shippingCost} total={summary.revenue} color={Colors.textMuted} />
-                {summary.taxCost > 0 && (
-                  <CostBar label="Imposto" value={summary.taxCost} total={summary.revenue} color={Colors.danger} />
-                )}
-                <CostBar label="Lucro" value={summary.profit} total={summary.revenue} color={Colors.gold} />
-                {summary.itemsMissingCost > 0 && token && (
-                  <MissingCostList token={token} items={missingCostItems} onSaved={load} />
-                )}
-              </GlassCard>
+              <Reveal delay={180}>
+                <View className="gap-3">
+                  <SectionTitle>Pra onde foi o dinheiro</SectionTitle>
+                  <GlassCard className="p-4">
+                    {summary.revenue > 0 && (
+                      <View className="mb-5 h-3.5 flex-row overflow-hidden rounded-full" style={{ gap: 2 }}>
+                        {[
+                          { value: summary.productCost, color: Colors.goldDim },
+                          { value: summary.shopeeFees, color: Colors.danger },
+                          { value: summary.shippingCost, color: Colors.textMuted },
+                          { value: summary.taxCost, color: Colors.danger },
+                          { value: Math.max(summary.profit, 0), color: Colors.gold },
+                        ]
+                          .filter((segment) => segment.value > 0)
+                          .map((segment, index) => (
+                            <LinearGradient
+                              key={index}
+                              colors={[`${segment.color}B3`, segment.color]}
+                              start={{ x: 0, y: 0 }}
+                              end={{ x: 0, y: 1 }}
+                              style={{ flex: segment.value, height: '100%', borderRadius: 3 }}
+                            />
+                          ))}
+                      </View>
+                    )}
+                    <CostBar label="Custo do produto" value={summary.productCost} total={summary.revenue} color={Colors.goldDim} />
+                    <CostBar label={`Taxas ${marketplaceLabelLower}`} value={summary.shopeeFees} total={summary.revenue} color={Colors.danger} />
+                    <CostBar label="Frete" value={summary.shippingCost} total={summary.revenue} color={Colors.textMuted} />
+                    {summary.taxCost > 0 && (
+                      <CostBar label="Imposto" value={summary.taxCost} total={summary.revenue} color={Colors.danger} />
+                    )}
+                    <CostBar label="Lucro" value={summary.profit} total={summary.revenue} color={Colors.gold} />
+                    {summary.itemsMissingCost > 0 && token && (
+                      <MissingCostList token={token} items={missingCostItems} onSaved={load} />
+                    )}
+                  </GlassCard>
+                </View>
+              </Reveal>
 
               {abcItems.length > 0 && (
-                <GlassCard className="p-4" borderRadius={16}>
-                  <Text className="mb-1 text-sm font-medium text-lucrei-text">Curva ABC</Text>
-                  <Text className="mb-3 text-xs text-lucrei-textMuted">
-                    Classificação dos produtos pela contribuição no faturamento.
-                  </Text>
+                <Reveal delay={240}>
+                  <View className="gap-3">
+                    <SectionTitle>Curva ABC</SectionTitle>
+                    <GlassCard className="p-4">
+                      <Text className="mb-4 text-xs leading-4 text-lucrei-textMuted">
+                        Classificação dos produtos pela contribuição no faturamento.
+                      </Text>
 
-                  <View className="mb-3 h-2 flex-row overflow-hidden rounded-full">
-                    {abcCounts
-                      .filter((c) => c.count > 0)
-                      .map((c) => (
-                        <View
-                          key={c.cls}
-                          style={{ flex: c.count, backgroundColor: getAbcBackground(c.cls, Colors), height: '100%' }}
-                        />
-                      ))}
-                  </View>
+                      <View className="mb-4 h-2.5 flex-row overflow-hidden rounded-full" style={{ gap: 2 }}>
+                        {abcCounts
+                          .filter((c) => c.count > 0)
+                          .map((c) => (
+                            <View
+                              key={c.cls}
+                              style={{
+                                flex: c.count,
+                                backgroundColor: getAbcBackground(c.cls, Colors),
+                                height: '100%',
+                                borderRadius: 3,
+                              }}
+                            />
+                          ))}
+                      </View>
 
-                  <View className="mb-3 flex-row flex-wrap gap-x-4 gap-y-1.5">
-                    {abcCounts
-                      .filter((c) => c.count > 0)
-                      .map((c) => (
-                        <View key={c.cls} className="flex-row items-center gap-1.5">
-                          <View className="h-2 w-2 rounded-full" style={{ backgroundColor: getAbcBackground(c.cls, Colors) }} />
-                          <Text className="text-xs text-lucrei-textMuted">
-                            {c.cls}: {c.count} · {ABC_DESCRIPTION[c.cls]}
-                          </Text>
-                        </View>
-                      ))}
-                  </View>
+                      <View
+                        className="mb-1 gap-2 rounded-2xl border p-3"
+                        style={{ borderColor: `${Colors.text}14`, backgroundColor: `${Colors.surfaceAlt}66` }}>
+                        {abcCounts
+                          .filter((c) => c.count > 0)
+                          .map((c) => (
+                            <View key={c.cls} className="flex-row items-center gap-2">
+                              <View
+                                className="h-2.5 w-2.5 rounded-[3px]"
+                                style={{ backgroundColor: getAbcBackground(c.cls, Colors) }}
+                              />
+                              <Text className="flex-1 text-xs text-lucrei-textMuted">
+                                {c.cls}: {c.count} · {ABC_DESCRIPTION[c.cls]}
+                              </Text>
+                            </View>
+                          ))}
+                      </View>
 
-                  <View className="gap-2">
-                    {abcItems.map((item) => (
-                      <AbcRow key={`${item.product.shopId ?? ''}-${item.product.shopeeItemId}`} item={item} />
-                    ))}
+                      <View>
+                        {abcItems.map((item, index) => (
+                          <AbcRow
+                            key={`${item.product.shopId ?? ''}-${item.product.shopeeItemId}`}
+                            item={item}
+                            max={abcMaxRevenue}
+                            divider={index > 0}
+                          />
+                        ))}
+                      </View>
+                    </GlassCard>
                   </View>
-                </GlassCard>
+                </Reveal>
               )}
 
               {topProfitable.length > 0 && (
-                <GlassCard className="p-4" borderRadius={16}>
-                  <Text className="mb-3 text-sm font-medium text-lucrei-text">Produtos mais lucrativos</Text>
-                  <View className="gap-2">
-                    {topProfitable.map((p) => (
-                      <ProductRankRow key={`${p.shopId ?? ''}-${p.shopeeItemId}`} product={p} />
-                    ))}
+                <Reveal delay={300}>
+                  <View className="gap-3">
+                    <SectionTitle>Produtos mais lucrativos</SectionTitle>
+                    <GlassCard className="px-4 py-1">
+                      {topProfitable.map((p, index) => (
+                        <ProductRankRow
+                          key={`${p.shopId ?? ''}-${p.shopeeItemId}`}
+                          product={p}
+                          rank={index + 1}
+                          max={topProfitMax}
+                          divider={index > 0}
+                          highlight={index === 0}
+                        />
+                      ))}
+                    </GlassCard>
                   </View>
-                </GlassCard>
+                </Reveal>
               )}
 
               {lossMakers.length > 0 && (
-                <GlassCard className="p-4" borderRadius={16}>
-                  <Text className="mb-3 text-sm font-medium text-lucrei-text">Produtos no prejuízo</Text>
-                  <View className="gap-2">
-                    {lossMakers.map((p) => (
-                      <ProductRankRow key={`${p.shopId ?? ''}-${p.shopeeItemId}`} product={p} />
-                    ))}
+                <Reveal delay={360}>
+                  <View className="gap-3">
+                    <SectionTitle>Produtos no prejuízo</SectionTitle>
+                    <GlassCard className="px-4 py-1">
+                      {lossMakers.map((p, index) => (
+                        <ProductRankRow
+                          key={`${p.shopId ?? ''}-${p.shopeeItemId}`}
+                          product={p}
+                          rank={index + 1}
+                          max={lossMax}
+                          divider={index > 0}
+                        />
+                      ))}
+                    </GlassCard>
                   </View>
-                </GlassCard>
+                </Reveal>
               )}
             </>
           )}

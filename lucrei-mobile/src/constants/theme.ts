@@ -12,6 +12,11 @@ export const DarkColors = {
   border: '#2A2A2D',
   gold: '#F5C518',
   goldDim: '#B4900F',
+  // Pontas do degradê dourado (botão principal, destaques): clara em cima,
+  // funda embaixo, com o gold normal no meio. Só usadas via Colors.xxx em
+  // LinearGradient - não têm classe Tailwind.
+  goldBright: '#FFE27A',
+  goldDeep: '#C99A0B',
   onGold,
   text: '#FFFFFF',
   textMuted: '#9B9BA1',
@@ -28,6 +33,8 @@ export const LightColors = {
   // num fundo claro, mas sem cair pro lado amarronzado/mostarda.
   gold: '#D4AF37',
   goldDim: '#9B8028',
+  goldBright: '#EBCB5C',
+  goldDeep: '#B08D22',
   onGold,
   text: '#0A0A0B',
   textMuted: '#6B6B70',

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 
 import { GlassCard } from '@/components/glass-card';
+import { PageHeader } from '@/components/page-header';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
+import { Text } from '@/components/text';
 import { ShopTaxpayerToggle } from '@/components/shop-taxpayer-toggle';
 import { TextField } from '@/components/text-field';
 import { formatBRL } from '@/lib/format';
@@ -80,6 +83,10 @@ export default function PrecificadorScreen() {
     { key: 'custo', label: 'Custo + margem %' },
   ];
 
+  const hairline = `${Colors.text}14`;
+  // Verde quando sobra dinheiro, vermelho quando o preço dá prejuízo.
+  const netColor = result ? (result.net < 0 ? Colors.danger : Colors.success) : Colors.textMuted;
+
   return (
     <Screen>
       <ScrollView
@@ -87,13 +94,15 @@ export default function PrecificadorScreen() {
         keyboardShouldPersistTaps="handled"
         contentContainerClassName="pb-8"
         contentContainerStyle={webCapWidth()}>
-      <Text className="text-2xl font-bold text-lucrei-text">Precificador Shopee</Text>
-      <Text className="mt-2 text-base text-lucrei-textMuted">
-        Calcula o preço certo considerando comissão + taxa fixa por faixa — não uma margem única.
-      </Text>
+      <Reveal>
+        <PageHeader
+          title="Precificador Shopee"
+          subtitle="Calcula o preço certo considerando comissão + taxa fixa por faixa — não uma margem única."
+        />
+      </Reveal>
 
       {useShopTable && (
-        <GlassCard className="mt-4 p-4" borderRadius={16}>
+        <GlassCard className="mt-5 p-4" borderRadius={16}>
           <ShopTaxpayerToggle
             key={selectedShop.id}
             shop={selectedShop}
@@ -103,13 +112,16 @@ export default function PrecificadorScreen() {
         </GlassCard>
       )}
 
-      <View className="mt-5 flex-row gap-2 rounded-2xl border border-lucrei-border bg-lucrei-surface p-1.5">
+      <Reveal delay={60} className="mt-5">
+      <View
+        className="flex-row gap-1.5 rounded-2xl border p-1.5"
+        style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
         {tabs.map((tab) => (
           <Pressable
             key={tab.key}
             onPress={() => setMode(tab.key)}
-            className="flex-1 items-center justify-center rounded-xl px-1 py-2.5"
-            style={{ backgroundColor: mode === tab.key ? Colors.surfaceAlt : 'transparent' }}>
+            className="min-h-[40px] flex-1 items-center justify-center rounded-xl px-1 py-2.5"
+            style={{ backgroundColor: mode === tab.key ? Colors.gold : 'transparent' }}>
             {/* "Conferir um preço já usado" não cabia numa linha só no
                 celular, esticando essa aba pra 2 linhas enquanto a vizinha
                 ("Calcular preço de venda") ficava 1 linha só - as duas
@@ -121,31 +133,37 @@ export default function PrecificadorScreen() {
                 segurança pro nativo (web ainda cai pra 1 linha só mesmo sem
                 adjustsFontSizeToFit, que o react-native-web não implementa). */}
             <Text
-              className="text-xs font-medium"
+              className="text-xs font-semibold"
               numberOfLines={1}
               adjustsFontSizeToFit
-              style={{ color: mode === tab.key ? Colors.gold : Colors.textMuted }}>
+              style={{ color: mode === tab.key ? Colors.onGold : Colors.textMuted }}>
               {tab.label}
             </Text>
           </Pressable>
         ))}
       </View>
+      </Reveal>
 
-      <GlassCard className="mt-4 p-4" borderRadius={16}>
+      <Reveal delay={120} className="mt-4">
+      <GlassCard className="p-5">
         {mode === 'calcular' ? (
           <>
-            <Text className="mb-3 text-sm font-semibold text-lucrei-textMuted">O que você quer receber</Text>
-            <View className="mb-4 flex-row gap-2">
+            <Text className="mb-3 text-xs font-bold uppercase tracking-widest text-lucrei-textMuted">
+              O que você quer receber
+            </Text>
+            <View className="mb-5 flex-row gap-2">
               {calcTabs.map((tab) => (
                 <Pressable
                   key={tab.key}
                   onPress={() => setCalcMode(tab.key)}
-                  className="flex-1 items-center rounded-xl border py-2.5"
+                  className="min-h-[44px] flex-1 items-center justify-center rounded-xl border px-2 py-2.5"
                   style={{
-                    borderColor: calcMode === tab.key ? Colors.gold : Colors.border,
-                    backgroundColor: calcMode === tab.key ? Colors.surfaceAlt : 'transparent',
+                    borderColor: calcMode === tab.key ? `${Colors.gold}99` : `${Colors.text}1F`,
+                    backgroundColor: calcMode === tab.key ? `${Colors.gold}1F` : 'transparent',
                   }}>
-                  <Text className="text-sm font-medium" style={{ color: calcMode === tab.key ? Colors.gold : Colors.textMuted }}>
+                  <Text
+                    className={`text-center text-sm ${calcMode === tab.key ? 'font-bold' : 'font-medium'}`}
+                    style={{ color: calcMode === tab.key ? Colors.gold : Colors.textMuted }}>
                     {tab.label}
                   </Text>
                 </Pressable>
@@ -161,7 +179,7 @@ export default function PrecificadorScreen() {
                   value={netInput}
                   onChangeText={setNetInput}
                 />
-                <Text className="text-xs text-lucrei-textMuted">
+                <Text className="text-xs leading-4 text-lucrei-textMuted">
                   O subsídio Pix não é descontado de você — ele é bancado pela Shopee pra baratear o preço ao comprador,
                   então não entra nessa conta.
                 </Text>
@@ -182,7 +200,7 @@ export default function PrecificadorScreen() {
                   value={marginInput}
                   onChangeText={setMarginInput}
                 />
-                <Text className="text-xs text-lucrei-textMuted">
+                <Text className="text-xs leading-4 text-lucrei-textMuted">
                   Você quer receber o custo mais a margem. Ex: custo R$ 30 com margem 40% = R$ 42 líquidos.
                 </Text>
               </>
@@ -197,79 +215,90 @@ export default function PrecificadorScreen() {
               value={priceInput}
               onChangeText={setPriceInput}
             />
-            <Text className="text-xs text-lucrei-textMuted">Veja quanto a Shopee desconta e quanto sobra pra você nesse preço.</Text>
+            <Text className="text-xs leading-4 text-lucrei-textMuted">Veja quanto a Shopee desconta e quanto sobra pra você nesse preço.</Text>
           </>
         )}
       </GlassCard>
+      </Reveal>
 
-      <GlassCard className="mt-4 p-4" borderRadius={16}>
-        <Text className="text-sm font-semibold text-lucrei-textMuted">
+      {/* O destaque da tela: o preço em dourado, na fonte de display. */}
+      <Reveal delay={180} className="mt-4">
+      <GlassCard tone="gold" className="p-5">
+        <Text className="text-xs font-bold uppercase tracking-widest text-lucrei-gold">
           {mode === 'calcular' ? 'Preço sugerido' : 'Resultado'}
         </Text>
 
         {result && suggestedPrice !== null && mode === 'calcular' ? (
-          <Text className="mt-2 text-center text-sm text-lucrei-textMuted">Coloque este preço no anúncio</Text>
+          <Text className="mt-4 text-center text-sm text-lucrei-textMuted">Coloque este preço no anúncio</Text>
         ) : null}
-        <Text className="my-2 text-center text-4xl font-bold" style={{ color: Colors.gold }}>
+        <Text
+          className="my-3 text-center font-display text-[40px] font-extrabold leading-[48px]"
+          style={{ color: result ? Colors.gold : Colors.textMuted }}>
           {result ? (mode === 'calcular' && suggestedPrice !== null ? formatBRL(suggestedPrice) : formatBRL(result.price)) : '—'}
         </Text>
 
         {result ? (
-          <View className="mt-3 border-t border-lucrei-border">
+          <View className="mt-2 border-t" style={{ borderColor: hairline }}>
             <Row label={`Comissão (${percentLabel(result.commissionRate)})`} value={`− ${formatBRL(result.commission)}`} />
             <Row label="Taxa fixa" value={`− ${formatBRL(result.fixedFee)}`} />
-            <Row label="Total de taxas" value={`− ${formatBRL(result.totalFees)}`} />
+            <Row label="Total de taxas" value={`− ${formatBRL(result.totalFees)}`} strong />
             <View
-              className="mt-3 flex-row items-center justify-between rounded-xl px-4 py-3"
-              style={{ backgroundColor: Colors.surfaceAlt }}>
-              <Text className="text-sm text-lucrei-text">Você recebe (líquido)</Text>
-              <Text className="text-base font-bold" style={{ color: Colors.gold }}>
+              className="mt-4 flex-row items-center justify-between gap-3 rounded-2xl border px-4 py-3.5"
+              style={{ borderColor: `${netColor}59`, backgroundColor: `${netColor}1A` }}>
+              <Text className="flex-1 text-sm font-semibold text-lucrei-text">Você recebe (líquido)</Text>
+              <Text className="font-display text-xl font-bold" style={{ color: netColor }}>
                 {formatBRL(result.net)}
               </Text>
             </View>
           </View>
         ) : (
-          <Text className="mt-3 text-center text-sm text-lucrei-textMuted">
+          <Text className="mt-1 text-center text-sm text-lucrei-textMuted">
             {mode === 'calcular' ? 'Preencha o valor pra ver o preço sugerido.' : 'Preencha o preço pra ver o resultado.'}
           </Text>
         )}
       </GlassCard>
+      </Reveal>
 
-      <GlassCard className="mt-4 p-4" borderRadius={16}>
-        <Text className="mb-3 text-sm font-semibold text-lucrei-textMuted">
+      <Reveal delay={240} className="mt-4">
+      <GlassCard className="p-5">
+        <Text className="mb-2 text-xs font-bold uppercase tracking-widest text-lucrei-textMuted">
           {taxpayer === 'cnpj' ? 'Tabela de referência (CNPJ, vigente desde 01/03/2026)' : 'Tabela de referência (CPF)'}
         </Text>
-        <Text className="mb-3 text-xs text-lucrei-textMuted">
+        <Text className="mb-4 text-xs leading-4 text-lucrei-textMuted">
           {useShopTable
             ? `Usando o cadastro ${taxpayer.toUpperCase()} da loja ${selectedShop.shopName}.`
             : 'Em "Todas as lojas" usa a tabela de CNPJ. Escolha uma loja pra usar o cadastro dela.'}
           {taxpayer === 'cpf' ? ' Taxas de CPF levantadas em fontes de terceiros, ainda não conferidas com a Shopee.' : ''}
         </Text>
-        <View className="flex-row pb-2">
-          <Text className="flex-[2] text-xs text-lucrei-textMuted">Faixa</Text>
-          <Text className="flex-1 text-xs text-lucrei-textMuted">Comissão</Text>
-          <Text className="flex-1 text-xs text-lucrei-textMuted">Taxa fixa</Text>
-          <Text className="flex-1 text-xs text-lucrei-textMuted">Subsídio Pix</Text>
+        <View className="flex-row gap-2 pb-2.5">
+          <Text className="flex-[2] text-[10px] font-bold uppercase tracking-wider text-lucrei-textMuted">Faixa</Text>
+          <Text className="flex-1 text-right text-[10px] font-bold uppercase tracking-wider text-lucrei-textMuted">Comissão</Text>
+          <Text className="flex-1 text-right text-[10px] font-bold uppercase tracking-wider text-lucrei-textMuted">Taxa fixa</Text>
+          <Text className="flex-1 text-right text-[10px] font-bold uppercase tracking-wider text-lucrei-textMuted">Subsídio Pix</Text>
         </View>
         {SHOPEE_FEE_BANDS[taxpayer].map((band) => (
-          <View key={band.minPrice} className="flex-row border-t border-lucrei-border py-2.5">
+          <View key={band.minPrice} className="flex-row items-center gap-2 border-t py-3" style={{ borderColor: hairline }}>
             <Text className="flex-[2] text-sm text-lucrei-text">{band.label}</Text>
-            <Text className="flex-1 text-sm text-lucrei-text">{percentLabel(band.commissionRate)}</Text>
-            <Text className="flex-1 text-sm text-lucrei-text">{formatBRL(band.fixedFee)}</Text>
-            <Text className="flex-1 text-sm text-lucrei-text">{band.pixSubsidy}</Text>
+            <Text className="flex-1 text-right text-sm font-semibold text-lucrei-text">{percentLabel(band.commissionRate)}</Text>
+            <Text className="flex-1 text-right text-sm font-semibold text-lucrei-text">{formatBRL(band.fixedFee)}</Text>
+            <Text className="flex-1 text-right text-sm text-lucrei-textMuted">{band.pixSubsidy}</Text>
           </View>
         ))}
       </GlassCard>
+      </Reveal>
       </ScrollView>
     </Screen>
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+function Row({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
+  const Colors = useColors();
   return (
-    <View className="flex-row items-center justify-between border-b border-lucrei-border py-2.5">
-      <Text className="text-sm text-lucrei-textMuted">{label}</Text>
-      <Text className="text-sm text-lucrei-text">{value}</Text>
+    <View
+      className="flex-row items-center justify-between gap-3 border-b py-3"
+      style={{ borderColor: `${Colors.text}14` }}>
+      <Text className={`flex-1 text-sm ${strong ? 'font-semibold text-lucrei-text' : 'text-lucrei-textMuted'}`}>{label}</Text>
+      <Text className={`text-sm text-lucrei-text ${strong ? 'font-bold' : 'font-semibold'}`}>{value}</Text>
     </View>
   );
 }

@@ -1,12 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
+import { Text } from '@/components/text';
 import { AchievementsCard } from '@/components/achievements-card';
 import { AnnouncementsBanner } from '@/components/announcements-banner';
 import { BlurredValue } from '@/components/blurred-value';
+import { Button } from '@/components/button';
 import { ConnectMarketplaceMenu } from '@/components/connect-marketplace-menu';
 import { GlassCard } from '@/components/glass-card';
 import { HistoryBackfillCard, supportsHistoryBackfill } from '@/components/history-backfill-card';
@@ -14,9 +17,11 @@ import { IfoodConnectModal } from '@/components/ifood-connect-modal';
 import { Food99ConnectModal } from '@/components/food99-connect-modal';
 import { MarketplaceBadge } from '@/components/marketplace-badge';
 import { MissingCostList } from '@/components/missing-cost-list';
+import { SectionTitle } from '@/components/page-header';
 import { PastDueBanner } from '@/components/past-due-banner';
 import { PendingOrdersModal } from '@/components/pending-orders-modal';
 import { ProfitBreakdownDonut, RevenueRing } from '@/components/profit-donut';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ShopPicker } from '@/components/shop-picker';
 import { Sparkline } from '@/components/sparkline';
@@ -693,6 +698,66 @@ export default function InicioScreen() {
       ]
     : [];
 
+  const backendStatusColor =
+    backendStatus === 'online' ? Colors.success : backendStatus === 'offline' ? Colors.danger : Colors.textMuted;
+
+  // O card de destaque (lucro) aparece nesses dois casos - ver o ternário
+  // mais abaixo. Só decide ONDE o seletor de período é desenhado.
+  const showingHero = stillLoading || showingRealData;
+
+  // Seletor de período + Sincronizar: um bloco só, desenhado em um de dois
+  // lugares - dentro do card de destaque no desktop largo (tem largura de
+  // sobra, vira o cabeçalho do card) e solto logo acima dele no celular (no
+  // card estreito os dois não cabem lado a lado) e nos estados de erro/sem
+  // loja (não existe card de destaque). Mesmos botões, mesmas condições.
+  const periodControls = (
+    <View className="flex-row items-center justify-between gap-2">
+      <View className="flex-row items-center gap-2">
+        <View
+          className="flex-row self-start rounded-2xl border p-1"
+          style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+          {PERIODS.map((p) => {
+            const active = p === period;
+            return (
+              <Pressable
+                key={p}
+                onPress={() => setPeriod(p)}
+                className={`min-h-[36px] justify-center rounded-xl ${isDesktop ? 'px-4' : 'px-2.5'}`}
+                style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
+                <Text
+                  className={`text-xs ${active ? 'font-bold' : 'font-medium'}`}
+                  style={{ color: active ? Colors.onGold : Colors.textMuted }}>
+                  {p}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        {summaryLoading && <ActivityIndicator size="small" color={Colors.gold} />}
+      </View>
+
+      {!viewingAll && selectedShop && (
+        <Button
+          label={syncing ? 'Sincronizando...' : 'Sincronizar'}
+          onPress={handleSync}
+          disabled={syncing}
+          variant="outline"
+          size="sm"
+          fullWidth={false}
+          style={{ alignSelf: 'center' }}>
+          {syncing ? (
+            <ActivityIndicator size="small" color={Colors.gold} />
+          ) : (
+            <Ionicons name="sync" size={14} color={Colors.gold} />
+          )}
+          <Text className="text-xs font-bold" style={{ color: Colors.gold }}>
+            {syncing ? 'Sincronizando...' : 'Sincronizar'}
+          </Text>
+        </Button>
+      )}
+    </View>
+  );
+
   return (
     <Screen headerGradient>
       <ScrollView
@@ -702,119 +767,105 @@ export default function InicioScreen() {
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={Colors.gold} />
         }>
-        <View className="flex-row items-center justify-between">
-          <View>
-            <Image
-              source={scheme === 'dark' ? LOGO_DARK : LOGO_LIGHT}
-              style={{ width: LOGO_WIDTH, height: LOGO_HEIGHT }}
-              contentFit="contain"
-            />
-            <ShopPicker />
+        <Reveal>
+          <View className="flex-row items-center justify-between">
+            <View>
+              <Image
+                source={scheme === 'dark' ? LOGO_DARK : LOGO_LIGHT}
+                style={{ width: LOGO_WIDTH, height: LOGO_HEIGHT }}
+                contentFit="contain"
+              />
+              <ShopPicker />
+            </View>
+            {/* Mesma bolinha de status do servidor, com um halo da própria cor. */}
+            <View
+              className="h-5 w-5 items-center justify-center rounded-full"
+              style={{ backgroundColor: `${backendStatusColor}26` }}>
+              <View className="h-2 w-2 rounded-full" style={{ backgroundColor: backendStatusColor }} />
+            </View>
           </View>
-          <View
-            className="h-2 w-2 rounded-full"
-            style={{
-              backgroundColor:
-                backendStatus === 'online'
-                  ? Colors.success
-                  : backendStatus === 'offline'
-                    ? Colors.danger
-                    : Colors.textMuted,
-            }}
-          />
-        </View>
+        </Reveal>
 
         <AnnouncementsBanner />
 
         {showSalesLimitWarning && (
-          <Pressable
+          <GlassCard
             onPress={() => router.push('/planos')}
-            className="mt-4 flex-row items-center gap-3 rounded-2xl border bg-lucrei-surface p-4"
-            style={{ borderColor: overSalesLimit ? Colors.danger : Colors.gold }}>
-            <Ionicons name="warning-outline" size={20} color={overSalesLimit ? Colors.danger : Colors.gold} />
+            className="mt-4 flex-row items-center gap-3 p-4"
+            borderRadius={16}
+            style={{ borderColor: `${overSalesLimit ? Colors.danger : Colors.gold}80` }}>
+            <View
+              className="h-9 w-9 items-center justify-center rounded-full"
+              style={{ backgroundColor: `${overSalesLimit ? Colors.danger : Colors.gold}1F` }}>
+              <Ionicons name="warning-outline" size={18} color={overSalesLimit ? Colors.danger : Colors.gold} />
+            </View>
             <View className="flex-1">
-              <Text className="text-sm font-semibold text-lucrei-text">
+              <Text className="text-sm font-bold text-lucrei-text">
                 {salesUsed} de {salesLimit} vendas usadas esse mês
               </Text>
-              <Text className="mt-0.5 text-xs text-lucrei-textMuted">
+              <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">
                 {overSalesLimit
                   ? 'Você excedeu o limite do seu plano. Toque para ver planos maiores.'
                   : 'Você está perto do limite do seu plano. Toque para ver planos maiores.'}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </Pressable>
+          </GlassCard>
         )}
 
         {showTrialCard && (
-          <Pressable
+          <GlassCard
             onPress={() => router.push('/planos')}
-            className="mt-4 flex-row items-center gap-3 rounded-2xl border bg-lucrei-surface p-4"
-            style={{ borderColor: trialColor }}>
-            <Ionicons name="hourglass-outline" size={20} color={trialColor} />
+            className="mt-4 flex-row items-center gap-3 p-4"
+            borderRadius={16}
+            style={{ borderColor: `${trialColor}80` }}>
+            <View
+              className="h-9 w-9 items-center justify-center rounded-full"
+              style={{ backgroundColor: `${trialColor}1F` }}>
+              <Ionicons name="hourglass-outline" size={18} color={trialColor} />
+            </View>
             <View className="flex-1">
-              <Text className="text-sm font-semibold" style={{ color: trialColor }}>
+              <Text className="text-sm font-bold" style={{ color: trialColor }}>
                 {trialDaysLeft === 0
                   ? 'Seu teste grátis termina hoje'
                   : trialDaysLeft === 1
                     ? 'Seu teste grátis termina amanhã'
                     : `Faltam ${trialDaysLeft} dias do seu teste grátis`}
               </Text>
-              <Text className="mt-0.5 text-xs text-lucrei-textMuted">
+              <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">
                 {trialDaysLeft !== null && trialDaysLeft <= 3
                   ? 'Escolha um plano pra não perder o acesso ao Lucrei.'
                   : 'Aproveite pra conhecer o Lucrei antes de escolher um plano.'}
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
-          </Pressable>
+          </GlassCard>
         )}
 
-        <View className="mt-7 flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2">
-            <View className="flex-row self-start rounded-full bg-lucrei-surface p-1">
-              {PERIODS.map((p) => {
-                const active = p === period;
-                return (
-                  <Pressable
-                    key={p}
-                    onPress={() => setPeriod(p)}
-                    className="rounded-full px-3.5 py-1.5"
-                    style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
-                    <Text
-                      className="text-xs font-medium"
-                      style={{ color: active ? Colors.onGold : Colors.textMuted }}>
-                      {p}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {summaryLoading && <ActivityIndicator size="small" color={Colors.gold} />}
-          </View>
-
-          {!viewingAll && selectedShop && (
-            <Pressable
-              onPress={handleSync}
-              disabled={syncing}
-              className="flex-row items-center gap-1.5 rounded-full px-3.5 py-2"
-              style={{ backgroundColor: Colors.gold, opacity: syncing ? 0.6 : 1 }}>
-              {syncing ? (
-                <ActivityIndicator size="small" color={Colors.onGold} />
-              ) : (
-                <Ionicons name="sync" size={14} color={Colors.onGold} />
-              )}
-              <Text className="text-xs font-semibold" style={{ color: Colors.onGold }}>
-                {syncing ? 'Sincronizando...' : 'Sincronizar'}
-              </Text>
-            </Pressable>
-          )}
-        </View>
+        {/* Fora do card de destaque: celular sempre, e desktop só quando o
+            card não está na tela (ver periodControls). */}
+        {!(isDesktop && showingHero) && <View className="mt-6">{periodControls}</View>}
 
         {stillLoading || showingRealData ? (
           <>
-            <GlassCard className="mt-4">
-              <View className={isDesktop ? 'flex-row items-center justify-between p-8' : 'p-6'}>
+            {/* O destaque da tela: card dourado com o lucro em fonte de
+                display. Só esse bloco é "aceso" - o resto fica em vidro
+                neutro (ver DESIGN.md). */}
+            <Reveal delay={60} className={isDesktop ? 'mt-6' : 'mt-3'}>
+            <GlassCard tone="gold">
+              <View className={isDesktop ? 'p-8' : 'p-5'}>
+              {isDesktop && (
+                <>
+                  {periodControls}
+                  <LinearGradient
+                    colors={[`${Colors.gold}59`, `${Colors.gold}00`]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={{ height: 1, marginTop: 24, marginBottom: 24 }}
+                  />
+                </>
+              )}
+              <View className={isDesktop ? 'flex-row items-center justify-between' : undefined}>
                 <View className={isDesktop ? 'flex-1' : undefined}>
                   {/* Lucro travado em R$0,00 (todo item sem custo cadastrado)
                       parecia número quebrado/erro - mostra o líquido (sem o
@@ -832,10 +883,28 @@ export default function InicioScreen() {
                     // "Você lucrou R$ -50,00" em dourado lia como lucro -
                     // prejuízo ganha título e cor de perigo próprios.
                     const isLoss = !stillLoading && !showNet && !!summary && summary.profit < 0;
+                    // Tamanho do número pelo comprimento do texto: a fonte
+                    // de display é larga, e "R$ 1.234.567,89" no tamanho de
+                    // "R$ 12,00" quebrava em duas linhas no celular. Só
+                    // escolhe o tamanho - o valor mostrado é o mesmo.
+                    const heroText = summary ? formatBRL(showNet ? netBeforeProductCost : summary.profit) : '';
+                    const heroSize = isDesktop
+                      ? heroText.length <= 11
+                        ? 60
+                        : heroText.length <= 13
+                          ? 52
+                          : 44
+                      : heroText.length <= 11
+                        ? 44
+                        : heroText.length === 12
+                          ? 40
+                          : heroText.length === 13
+                            ? 36
+                            : 32;
                     return (
                       <>
                         <View className="flex-row items-center gap-2">
-                          <Text className="text-sm text-lucrei-textMuted">
+                          <Text className="text-xs font-bold uppercase tracking-widest text-lucrei-textMuted">
                             {showNet ? 'Líquido (falta custo do produto)' : isLoss ? 'Prejuízo no período' : 'Você lucrou'}
                           </Text>
                           {!stillLoading && summaryLoading && <ActivityIndicator size="small" color={Colors.textMuted} />}
@@ -856,19 +925,35 @@ export default function InicioScreen() {
                         ) : (
                           <>
                             <Text
-                              className={isDesktop ? 'mt-1 text-6xl font-bold' : 'mt-1 text-5xl font-bold'}
-                              style={{ color: showNet ? Colors.text : isLoss ? Colors.danger : Colors.gold }}>
-                              {formatBRL(showNet ? netBeforeProductCost : summary!.profit)}
+                              className="mt-2 font-display font-extrabold"
+                              // No app nativo o número encolhe sozinho pra
+                              // caber numa linha; na web não existe esse
+                              // ajuste (e numberOfLines cortaria o valor
+                              // com "..."), então lá ele só segue o
+                              // tamanho escolhido acima.
+                              numberOfLines={Platform.OS === 'web' ? undefined : 1}
+                              adjustsFontSizeToFit={Platform.OS !== 'web'}
+                              minimumFontScale={0.6}
+                              style={{
+                                color: showNet ? Colors.text : isLoss ? Colors.danger : Colors.gold,
+                                fontSize: heroSize,
+                                lineHeight: Math.round(heroSize * 1.18),
+                                letterSpacing: -0.5,
+                              }}>
+                              {heroText}
                             </Text>
                             {/* Mesmo raciocínio do Faturamento: pedido ainda
                                 não confirmado não some do lucro no card, só
                                 não entra no valor principal (ainda é uma
                                 estimativa, não lucro garantido). */}
                             {forecast && forecast.pendingCount > 0 && (
-                              <Text className="mt-1 text-sm text-lucrei-textMuted">
-                                +{formatBRL(forecast.projectedProfit)} previsto em {forecast.pendingCount}{' '}
-                                {forecast.pendingCount === 1 ? 'pedido' : 'pedidos'} ainda confirmando
-                              </Text>
+                              <View className="mt-2 flex-row items-start gap-1.5">
+                                <Ionicons name="trending-up" size={15} color={Colors.textMuted} style={{ marginTop: 2 }} />
+                                <Text className="flex-1 text-sm font-medium leading-5 text-lucrei-textMuted">
+                                  +{formatBRL(forecast.projectedProfit)} previsto em {forecast.pendingCount}{' '}
+                                  {forecast.pendingCount === 1 ? 'pedido' : 'pedidos'} ainda confirmando
+                                </Text>
+                              </View>
                             )}
                           </>
                         )}
@@ -888,6 +973,14 @@ export default function InicioScreen() {
 
                   {!stillLoading && !isDesktop && (
                     <View className="mt-5">
+                      {/* Fio dourado que some pra direita - separa o número
+                          da curva de tendência sem virar outra caixa. */}
+                      <LinearGradient
+                        colors={[`${Colors.gold}59`, `${Colors.gold}00`]}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 0 }}
+                        style={{ height: 1, marginBottom: 16 }}
+                      />
                       {isOverLimit ? (
                         <BlurredValue width={296} height={56} />
                       ) : (
@@ -920,7 +1013,9 @@ export default function InicioScreen() {
                   </View>
                 )}
               </View>
+              </View>
             </GlassCard>
+            </Reveal>
 
             <PastDueBanner />
 
@@ -940,7 +1035,7 @@ export default function InicioScreen() {
               selectedShop &&
               supportsHistoryBackfill(selectedShop.provider) &&
               selectedShop.historyBackfillStatus !== 'done' && (
-              <View className="mt-4">
+              <Reveal delay={120} className="mt-4">
                 <HistoryBackfillCard
                   token={token}
                   shopId={selectedShop.id}
@@ -951,10 +1046,16 @@ export default function InicioScreen() {
                     loadSummary();
                   }}
                 />
-              </View>
+              </Reveal>
             )}
 
-            <Text className="mt-6 text-sm font-medium text-lucrei-textMuted">Resumo do período</Text>
+            <View className="mt-7">
+              <SectionTitle>Resumo do período</SectionTitle>
+            </View>
+            {/* Sem Reveal em volta dos StatTile de propósito: a dica "?" de
+                cada um precisa pintar por cima dos blocos vizinhos, e a
+                animação prenderia ela num contexto de empilhamento próprio
+                (ver reveal.tsx). */}
             {isDesktop ? (
               // Grid de 3 colunas de verdade (não flex-wrap com largura fixa)
               // pra ocupar a largura do desktop de forma proporcional, em vez
@@ -988,16 +1089,28 @@ export default function InicioScreen() {
                 quando ele completa de verdade. Só aparece com algo pra
                 mostrar, pra não virar um card vazio "0 pedidos". */}
             {!stillLoading && forecast !== null && forecast.pendingCount > 0 && (
+              <Reveal delay={160} className="mt-4">
               <Pressable
                 onPress={() => setPendingOrdersOpen(true)}
                 hitSlop={4}
-                style={({ pressed }) => [
-                  { borderColor: Colors.goldDim, backgroundColor: Colors.surfaceAlt, opacity: pressed ? 0.7 : 1 },
-                ]}
-                className="mt-3 flex-row items-center justify-between rounded-2xl border border-dashed p-4">
+                style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}>
+                {/* Tracejado de propósito (e não um GlassCard): é estimativa,
+                    não lucro confirmado - tem que ler diferente dos cards
+                    de valor real. Borda/fundo ficam nessa View de dentro:
+                    style em forma de função junto com className não é
+                    aplicado no Pressable na web (a cor da borda e o fundo
+                    simplesmente não apareciam lá). */}
+                <View
+                  className="min-h-[56px] flex-row items-center justify-between rounded-2xl border border-dashed p-4"
+                  style={{ borderColor: `${Colors.gold}80`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+                <View
+                  className="mr-3 h-9 w-9 items-center justify-center rounded-full"
+                  style={{ backgroundColor: `${Colors.gold}1F` }}>
+                  <Ionicons name="hourglass-outline" size={17} color={Colors.gold} />
+                </View>
                 <View className="flex-1 pr-3">
-                  <Text className="text-sm font-medium text-lucrei-text">Previsão de lucro (estimado)</Text>
-                  <Text className="mt-0.5 text-xs text-lucrei-textMuted">
+                  <Text className="text-sm font-bold text-lucrei-text">Previsão de lucro (estimado)</Text>
+                  <Text className="mt-0.5 text-xs leading-4 text-lucrei-textMuted">
                     {forecast.pendingCount} {forecast.pendingCount === 1 ? 'pedido comprado' : 'pedidos comprados'}{' '}
                     ainda em processamento. Toque pra ver.
                   </Text>
@@ -1005,12 +1118,14 @@ export default function InicioScreen() {
                 {isOverLimit ? (
                   <BlurredValue width={70} />
                 ) : (
-                  <Text className="text-lg font-bold" style={{ color: Colors.goldDim }}>
+                  <Text className="text-lg font-bold" style={{ color: Colors.gold }}>
                     {formatBRL(forecast.projectedProfit)}
                   </Text>
                 )}
                 <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} style={{ marginLeft: 6 }} />
+                </View>
               </Pressable>
+              </Reveal>
             )}
 
             {/* Pedido já pago/confirmado (não é estimativa, já está no
@@ -1018,21 +1133,30 @@ export default function InicioScreen() {
                 vivo ("tem como colocar os pedidos aguardando envio em algum
                 lugar?"). Só Shopee expõe esse status granular hoje. */}
             {!stillLoading && forecast !== null && forecast.readyToShipCount > 0 && (
+              <Reveal delay={200} className="mt-3">
               <Pressable
                 onPress={() => router.push('/pedidos')}
                 hitSlop={4}
-                style={({ pressed }) => [
-                  { borderColor: Colors.goldDim, backgroundColor: Colors.surfaceAlt, opacity: pressed ? 0.7 : 1 },
-                ]}
-                className="mt-3 flex-row items-center justify-between rounded-2xl border border-dashed p-4">
-                <View className="flex-row items-center gap-3">
-                  <Ionicons name="cube-outline" size={20} color={Colors.gold} />
-                  <Text className="text-sm font-medium text-lucrei-text">
+                style={({ pressed }) => [{ opacity: pressed ? 0.7 : 1 }]}>
+                {/* Mesmo motivo do card de previsão acima: o visual fica na
+                    View de dentro, não no style-função do Pressable. */}
+                <View
+                  className="min-h-[56px] flex-row items-center justify-between rounded-2xl border p-4"
+                  style={{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}>
+                <View className="flex-1 flex-row items-center gap-3 pr-3">
+                  <View
+                    className="h-9 w-9 items-center justify-center rounded-full"
+                    style={{ backgroundColor: `${Colors.gold}1F` }}>
+                    <Ionicons name="cube-outline" size={18} color={Colors.gold} />
+                  </View>
+                  <Text className="flex-1 text-sm font-bold text-lucrei-text">
                     {forecast.readyToShipCount} {forecast.readyToShipCount === 1 ? 'pedido aguardando' : 'pedidos aguardando'} envio
                   </Text>
                 </View>
                 <Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />
+                </View>
               </Pressable>
+              </Reveal>
             )}
 
             <PendingOrdersModal
@@ -1046,58 +1170,88 @@ export default function InicioScreen() {
                 só, o card acima já mostra o lucro dela, repetir aqui seria
                 redundante. */}
             {!stillLoading && viewingAll && perShopProfit.length > 1 && (
-              <View className="mt-3 gap-2">
-                <Text className="text-sm font-medium text-lucrei-textMuted">Lucro por loja</Text>
-                {perShopProfit.map((shop) => (
-                  <GlassCard key={shop.shopId} className="flex-row items-center justify-between p-3.5" borderRadius={16}>
-                    <View className="flex-row items-center gap-3">
-                      <MarketplaceBadge provider={shop.provider} />
-                      <Text className="text-sm text-lucrei-text" numberOfLines={1}>
-                        {shop.shopName}
-                      </Text>
+              <Reveal delay={240} className="mt-7">
+                <SectionTitle>Lucro por loja</SectionTitle>
+                {/* Padrão "linha de lista" do guia: um card de vidro só, com
+                    divisória entre as lojas, em vez de um card por loja. */}
+                <GlassCard className="mt-3">
+                  {perShopProfit.map((shop, index) => (
+                    <View
+                      key={shop.shopId}
+                      className="min-h-[56px] flex-row items-center justify-between gap-3 px-4 py-3"
+                      style={index > 0 ? { borderTopWidth: 1, borderTopColor: `${Colors.text}14` } : undefined}>
+                      <View className="flex-1 flex-row items-center gap-3">
+                        <View
+                          className="h-9 w-9 items-center justify-center rounded-xl"
+                          style={{ backgroundColor: `${Colors.surfaceAlt}99` }}>
+                          <MarketplaceBadge provider={shop.provider} />
+                        </View>
+                        <Text className="flex-1 text-sm font-medium text-lucrei-text" numberOfLines={1}>
+                          {shop.shopName}
+                        </Text>
+                      </View>
+                      {isOverLimit ? (
+                        <BlurredValue width={70} />
+                      ) : (
+                        <Text
+                          className="text-sm font-bold"
+                          style={{ color: shop.profit >= 0 ? Colors.gold : Colors.danger }}>
+                          {formatBRL(shop.profit)}
+                        </Text>
+                      )}
                     </View>
-                    {isOverLimit ? (
-                      <BlurredValue width={70} />
-                    ) : (
-                      <Text
-                        className="text-sm font-bold"
-                        style={{ color: shop.profit >= 0 ? Colors.gold : Colors.danger }}>
-                        {formatBRL(shop.profit)}
-                      </Text>
-                    )}
-                  </GlassCard>
-                ))}
-              </View>
+                  ))}
+                </GlassCard>
+              </Reveal>
             )}
           </>
         ) : hasShop && summaryError ? (
-          <GlassCard className="mt-6 items-center gap-3 px-6 py-10">
-            <Ionicons name="cloud-offline-outline" size={32} color={Colors.textMuted} />
-            <Text className="text-center text-sm text-lucrei-textMuted">Não foi possível carregar seu resumo.</Text>
-            <Pressable onPress={() => loadSummary()} className="rounded-xl bg-lucrei-surface px-4 py-2">
-              <Text className="text-sm text-lucrei-gold">Tentar de novo</Text>
-            </Pressable>
-          </GlassCard>
+          <Reveal delay={60} className="mt-4">
+            <GlassCard className="items-center gap-4 px-6 py-10">
+              <View
+                className="h-16 w-16 items-center justify-center rounded-full"
+                style={{ backgroundColor: `${Colors.text}0F` }}>
+                <Ionicons name="cloud-offline-outline" size={30} color={Colors.textMuted} />
+              </View>
+              <Text className="text-center text-sm font-medium text-lucrei-textMuted">Não foi possível carregar seu resumo.</Text>
+              <Button
+                label="Tentar de novo"
+                onPress={() => loadSummary()}
+                variant="outline"
+                size="sm"
+                fullWidth={false}
+                style={{ alignSelf: 'center' }}
+              />
+            </GlassCard>
+          </Reveal>
         ) : (
           // Sem loja conectada ainda - antes mostrava um período/lucro/KPIs
           // de exemplo com números inventados (ex: "R$ 40.250,00"), o que
           // dava a entender que era algo real. Um estado vazio simples é
           // mais honesto e já deixa claro o que fazer a seguir.
-          <GlassCard className="mt-6 items-center px-6 py-12">
-            <Ionicons name="storefront-outline" size={32} color={Colors.textMuted} />
-            <Text className="mt-3 text-center text-base font-semibold text-lucrei-text">
-              Conecte sua loja Shopee, Mercado Livre, iFood, TikTok Shop ou 99Food pra ver seu lucro real aqui
-            </Text>
-            <Text className="mt-1 max-w-xs text-center text-sm text-lucrei-textMuted">
-              Faturamento, custos e lucro de cada venda aparecem automaticamente assim que você conectar.
-            </Text>
-          </GlassCard>
+          <Reveal delay={60} className="mt-4">
+            <GlassCard className="items-center px-6 py-12">
+              <View
+                className="h-20 w-20 items-center justify-center rounded-full"
+                style={{ backgroundColor: `${Colors.gold}1F` }}>
+                <Ionicons name="storefront-outline" size={36} color={Colors.gold} />
+              </View>
+              <Text className="mt-5 max-w-md text-center font-display text-lg font-bold leading-7 text-lucrei-text">
+                Conecte sua loja Shopee, Mercado Livre, iFood, TikTok Shop ou 99Food pra ver seu lucro real aqui
+              </Text>
+              <Text className="mt-2 max-w-xs text-center text-sm leading-5 text-lucrei-textMuted">
+                Faturamento, custos e lucro de cada venda aparecem automaticamente assim que você conectar.
+              </Text>
+            </GlassCard>
+          </Reveal>
         )}
 
         {/* No desktop largo, Conquistas já mora fixa na barra lateral (ver
             DesktopShell) - manter aqui também seria duplicado. */}
         {!isDesktop && state.status === 'authenticated' && hasShop && lifetimeProfit !== null && (
-          <AchievementsCard totalProfit={lifetimeProfit} accountCreatedAt={state.user.createdAt} />
+          <Reveal delay={280}>
+            <AchievementsCard totalProfit={lifetimeProfit} accountCreatedAt={state.user.createdAt} />
+          </Reveal>
         )}
 
         {/* Um botão só que abre a lista de marketplaces - o que não tiver
@@ -1121,7 +1275,7 @@ export default function InicioScreen() {
             />
           </View>
         )}
-        <Text className="mt-2 text-center text-xs text-lucrei-textMuted">
+        <Text className="mt-3 text-center text-xs font-medium text-lucrei-textMuted">
           {hasShop ? 'Conectar outra loja' : 'Conecte sua loja'}
         </Text>
         {state.status === 'authenticated' && ifoodModalVisible && (

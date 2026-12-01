@@ -1,11 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 
+import { Text, TextInput } from '@/components/text';
 import { AppleIapController, type AppleIapHandle } from '@/components/apple-iap-controller';
+import { Button } from '@/components/button';
 import { GlassCard } from '@/components/glass-card';
+import { PageHeader } from '@/components/page-header';
+import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import {
   API_URL,
@@ -288,11 +293,22 @@ function PlanCard({
     (user?.subscriptionStatus === 'past_due' || (user?.subscriptionStatus === 'trialing' && Platform.OS !== 'ios'));
 
   return (
-    <GlassCard className="mt-3 p-5" borderRadius={16}>
-      <Text className="text-xs font-semibold uppercase tracking-wide text-lucrei-gold">Plano {plan.name}</Text>
+    // Plano atual: só uma borda neutra mais marcada e um "check" no canto -
+    // sem texto novo e sem dourado (o dourado fica pro botão de compra).
+    <GlassCard className="mt-4 p-5" style={isCurrent ? { borderColor: `${Colors.text}59` } : undefined}>
+      <View className="flex-row items-center justify-between gap-3">
+        <Text className="flex-1 text-xs font-bold uppercase tracking-widest text-lucrei-gold">Plano {plan.name}</Text>
+        {isCurrent && (
+          <View
+            className="h-7 w-7 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${Colors.text}1F` }}>
+            <Ionicons name="checkmark" size={15} color={Colors.text} />
+          </View>
+        )}
+      </View>
 
       {isCustomPricing ? (
-        <Text className="mt-2 text-2xl font-bold text-lucrei-text">Sob consulta</Text>
+        <Text className="mt-2 font-display text-[28px] font-bold leading-9 text-lucrei-text">Sob consulta</Text>
       ) : (
         <>
           {/* Com cupom aplicado, o preço corrente entra riscado igual o
@@ -311,19 +327,19 @@ function PlanCard({
               <Text className="text-sm text-lucrei-textMuted line-through">{formatBRL(plan.priceOriginal)}</Text>
             )}
             <Text
-              className="text-2xl font-bold text-lucrei-text"
+              className="font-display text-[32px] font-bold leading-10 text-lucrei-text"
               style={effectivePercentOff !== null ? { textDecorationLine: 'line-through', opacity: 0.5 } : undefined}>
               {applePrice ? applePrice.display : formatBRL(plan.priceCurrent!)}
             </Text>
             {effectivePercentOff !== null && (
-              <Text className="text-2xl font-bold" style={{ color: Colors.gold }}>
+              <Text className="font-display text-[32px] font-bold leading-10" style={{ color: Colors.gold }}>
                 {formatBRL(Math.round(plan.priceCurrent! * (1 - effectivePercentOff / 100) * 100) / 100)}
               </Text>
             )}
-            <Text className="text-sm text-lucrei-textMuted">{periodSuffix}</Text>
+            <Text className="text-sm font-medium text-lucrei-textMuted">{periodSuffix}</Text>
           </View>
           {plan.billingPeriod === 'annual' && (!applePrice || applePrice.amount !== null) && (
-            <Text className="mt-0.5 text-xs text-lucrei-textMuted">
+            <Text className="mt-1 text-xs text-lucrei-textMuted">
               equivale a {formatBRL((applePrice?.amount ?? plan.priceCurrent!) / 12)}/mês
             </Text>
           )}
@@ -353,7 +369,7 @@ function PlanCard({
               exatamente o tipo de preço enganoso que a App Review reprova. */}
           {!isIos && upgradeAmount !== null && (
             <View
-              className="mt-2.5 flex-row items-center gap-2 rounded-xl px-3 py-2.5"
+              className="mt-3 flex-row items-center gap-2.5 rounded-2xl px-3.5 py-3"
               style={{ backgroundColor: `${Colors.gold}26`, borderWidth: 1, borderColor: Colors.gold }}>
               <Ionicons name="flash" size={16} color={Colors.gold} />
               <Text className="flex-1 text-sm text-lucrei-text">
@@ -368,47 +384,60 @@ function PlanCard({
         </>
       )}
 
-      <View className="mt-4 gap-2">
-        <View className="flex-row items-center gap-2">
-          <Ionicons name="checkmark-circle" size={16} color={Colors.gold} />
-          <Text className="text-sm text-lucrei-text">Vendas – {formatSalesLimit(plan.salesLimit)}</Text>
+      <View className="mt-4 gap-2.5 border-t pt-4" style={{ borderColor: `${Colors.text}14` }}>
+        <View className="flex-row items-center gap-2.5">
+          <View
+            className="h-6 w-6 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${Colors.gold}1F` }}>
+            <Ionicons name="checkmark" size={14} color={Colors.gold} />
+          </View>
+          <Text className="flex-1 text-sm font-medium text-lucrei-text">Vendas – {formatSalesLimit(plan.salesLimit)}</Text>
         </View>
-        <View className="flex-row items-center gap-2">
-          <Ionicons name="checkmark-circle" size={16} color={Colors.gold} />
-          <Text className="text-sm text-lucrei-text">
+        <View className="flex-row items-center gap-2.5">
+          <View
+            className="h-6 w-6 items-center justify-center rounded-full"
+            style={{ backgroundColor: `${Colors.gold}1F` }}>
+            <Ionicons name="checkmark" size={14} color={Colors.gold} />
+          </View>
+          <Text className="flex-1 text-sm font-medium text-lucrei-text">
             Integrações – {formatIntegrationsLimit(plan.integrationsLimit)}
           </Text>
         </View>
       </View>
 
       {isCustomPricing ? (
-        <Pressable
+        <Button
+          label="Falar com vendas"
           onPress={() =>
             Linking.openURL(
               `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Interesse no plano ${plan.name}`)}`
             )
           }
-          className="mt-5 items-center rounded-xl bg-lucrei-gold py-3">
-          <Text className="text-sm font-semibold text-lucrei-onGold">Falar com vendas</Text>
-        </Pressable>
+          size="lg"
+          className="mt-5"
+        />
       ) : (
         <View className="mt-5">
-          <Pressable
+          {/* Mesmo botão de antes, só com a cara do Button padrão: o Button
+              trava o toque com (disabled || loading) e mostra o spinner com
+              loading - exatamente o "disabled" e o "busy" que já valiam aqui.
+              O rótulo vai como filho (sem numberOfLines) pra um actionLabel
+              comprido quebrar em duas linhas em vez de cortar com "...". */}
+          <Button
+            label={actionLabel}
             onPress={handlePressSubscribe}
             disabled={(isCurrent && !isCurrentAndTrialing) || busy}
-            className="flex-row items-center justify-center gap-1.5 rounded-xl bg-lucrei-gold py-3"
-            style={{ opacity: isCurrent && !isCurrentAndTrialing ? 0.5 : busy ? 0.7 : 1 }}>
-            {busy ? (
-              <ActivityIndicator size="small" color={Colors.onGold} />
-            ) : (
-              <Text className="text-sm font-semibold text-lucrei-onGold">{actionLabel}</Text>
-            )}
-          </Pressable>
+            loading={busy}
+            size="lg">
+            <Text className="shrink text-center text-[15px] font-bold leading-5" style={{ color: Colors.onGold }}>
+              {actionLabel}
+            </Text>
+          </Button>
         </View>
       )}
 
       {!isCustomPricing && (
-        <Text className="mt-3 text-[11px] leading-4 text-lucrei-textMuted">
+        <Text className="mt-3 text-xs leading-[18px] text-lucrei-textMuted">
           {isIos
             ? // Termos exigidos pela Apple na tela de compra de assinatura
               // (guideline 3.1.2): duração do teste, preço depois dele,
@@ -425,11 +454,11 @@ function PlanCard({
       )}
 
       {showInvoiceLink && (
-        <Pressable onPress={handleViewInvoice} disabled={checkingInvoice} className="mt-3 items-center">
+        <Pressable onPress={handleViewInvoice} disabled={checkingInvoice} className="mt-3 items-center py-1.5">
           {checkingInvoice ? (
             <ActivityIndicator size="small" color={Colors.gold} />
           ) : (
-            <Text className="text-xs font-medium text-lucrei-gold">
+            <Text className="text-[13px] font-semibold text-lucrei-gold">
               {user?.subscriptionStatus === 'past_due'
                 ? Platform.OS === 'ios'
                   ? 'Pagamento pendente'
@@ -585,41 +614,59 @@ export default function PlanosScreen() {
         />
       ) : null}
 
-      <View className="flex-row items-center gap-3">
-        <Pressable onPress={() => router.back()} hitSlop={8}>
-          <Ionicons name="chevron-back" size={24} color={Colors.text} />
-        </Pressable>
-        <Text className="text-2xl font-bold text-lucrei-text">Planos</Text>
-      </View>
-      <Text className="mt-2 text-base text-lucrei-textMuted">{headerText}</Text>
+      {/* Mesmo teto de largura do seletor e dos cards abaixo - sem isso, no
+          desktop o título ficava colado na borda esquerda enquanto o resto
+          da tela ficava centralizado. */}
+      <View style={webCapWidth()}>
+      <PageHeader title="Planos" onBack={() => router.back()} />
+      <Text className="mt-2 text-base leading-6 text-lucrei-textMuted">{headerText}</Text>
       {Platform.OS === 'ios' ? (
-        <Pressable onPress={handleRestorePurchases} disabled={restoringPurchases} className="mt-2 flex-row items-center gap-1.5 self-start">
+        <Pressable
+          onPress={handleRestorePurchases}
+          disabled={restoringPurchases}
+          className="mt-3 flex-row items-center gap-2 self-start rounded-full border px-3.5 py-2"
+          style={{ borderColor: `${Colors.gold}80`, backgroundColor: `${Colors.gold}14` }}>
           {restoringPurchases ? (
             <ActivityIndicator size="small" color={Colors.gold} />
           ) : (
-            <Ionicons name="refresh" size={14} color={Colors.gold} />
+            <Ionicons name="refresh" size={15} color={Colors.gold} />
           )}
-          <Text className="text-xs font-medium" style={{ color: Colors.gold }}>
+          <Text className="text-[13px] font-semibold" style={{ color: Colors.gold }}>
             Restaurar compras
           </Text>
         </Pressable>
       ) : null}
+      </View>
 
-      <View className="mt-5 flex-row rounded-2xl border border-lucrei-border bg-lucrei-surface p-1.5" style={webCapWidth()}>
+      <View
+        className="mt-5 flex-row rounded-2xl border p-1.5"
+        style={[{ borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }, webCapWidth()]}>
         {BILLING_PERIOD_OPTIONS.map((option) => {
           const active = option.key === billingPeriod;
           return (
             <Pressable
               key={option.key}
               onPress={() => setBillingPeriod(option.key)}
-              className="flex-1 items-center rounded-xl py-2.5"
-              style={{ backgroundColor: active ? Colors.gold : 'transparent' }}>
-              <Text className="text-sm font-semibold" style={{ color: active ? Colors.onGold : Colors.text }}>
+              className="flex-1 items-center justify-center overflow-hidden rounded-xl py-2.5"
+              style={{ minHeight: 44, backgroundColor: active ? Colors.gold : 'transparent' }}>
+              {active && (
+                <LinearGradient
+                  colors={[Colors.goldBright, Colors.gold, Colors.goldDeep]}
+                  locations={[0, 0.45, 1]}
+                  start={{ x: 0.2, y: 0 }}
+                  end={{ x: 0.8, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                  pointerEvents="none"
+                />
+              )}
+              <Text
+                className={`text-sm ${active ? 'font-bold' : 'font-semibold'}`}
+                style={{ color: active ? Colors.onGold : Colors.text }}>
                 {option.label}
               </Text>
               {option.key === 'annual' && (
                 <Text
-                  className="mt-0.5 text-[11px] font-medium"
+                  className="mt-0.5 text-[11px] font-semibold"
                   style={{ color: active ? Colors.onGold : Colors.gold }}>
                   {/* No iOS sem "grátis": a App Review lê qualquer "grátis"
                       na tela de compra como promessa de teste grátis
@@ -697,19 +744,17 @@ export default function PlanosScreen() {
               autoCorrect={false}
               returnKeyType="done"
               onSubmitEditing={handleApplyCoupon}
-              className="flex-1 rounded-xl border border-lucrei-border bg-lucrei-bg px-3.5 py-2.5 text-sm text-lucrei-text"
+              className="flex-1 rounded-2xl border px-4 text-sm text-lucrei-text"
+              style={{ height: 48, borderColor: `${Colors.text}1F`, backgroundColor: `${Colors.surfaceAlt}99` }}
             />
-            <Pressable
+            <Button
+              label="Aplicar"
+              variant="outline"
+              fullWidth={false}
               onPress={handleApplyCoupon}
               disabled={checkingCoupon || !couponInput.trim()}
-              className="items-center justify-center rounded-xl bg-lucrei-surfaceAlt px-4"
-              style={{ opacity: checkingCoupon || !couponInput.trim() ? 0.5 : 1 }}>
-              {checkingCoupon ? (
-                <ActivityIndicator size="small" color={Colors.gold} />
-              ) : (
-                <Text className="text-sm font-semibold text-lucrei-gold">Aplicar</Text>
-              )}
-            </Pressable>
+              loading={checkingCoupon}
+            />
           </View>
           {couponError && <Text className="mt-2 text-xs text-lucrei-danger">{couponError}</Text>}
           <Text className="mt-2 text-[11px] leading-4 text-lucrei-textMuted">
@@ -732,27 +777,28 @@ export default function PlanosScreen() {
 
       {loadState === 'ready' && (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerClassName="pb-8" contentContainerStyle={webCapWidth()}>
-          {visiblePlans.map((plan) => (
-            <PlanCard
-              key={plan.key}
-              plan={plan}
-              appliedCoupon={appliedCoupon}
-              upgradeAmount={upgradePreview[plan.key] ?? null}
-              onApplePurchase={handleApplePurchase}
-              applePurchasing={purchasingPlanKey === plan.key}
-              appleCatalog={appleCatalog}
-            />
+          {visiblePlans.map((plan, index) => (
+            <Reveal key={plan.key} delay={index * 70}>
+              <PlanCard
+                plan={plan}
+                appliedCoupon={appliedCoupon}
+                upgradeAmount={upgradePreview[plan.key] ?? null}
+                onApplePurchase={handleApplePurchase}
+                applePurchasing={purchasingPlanKey === plan.key}
+                appleCatalog={appleCatalog}
+              />
+            </Reveal>
           ))}
           {/* Links funcionais pros Termos de Uso e Política de Privacidade
               na própria tela de compra - exigência da Apple pra apps com
               assinatura auto-renovável (guideline 3.1.2). */}
           {Platform.OS === 'ios' ? (
-            <View className="mt-5 flex-row flex-wrap justify-center gap-x-4 gap-y-2">
-              <Pressable onPress={() => Linking.openURL(`${API_URL}/termos`)} hitSlop={6}>
-                <Text className="text-xs font-medium text-lucrei-gold">Termos de uso</Text>
+            <View className="mt-6 flex-row flex-wrap justify-center gap-x-5 gap-y-2">
+              <Pressable onPress={() => Linking.openURL(`${API_URL}/termos`)} hitSlop={6} className="py-1">
+                <Text className="text-[13px] font-semibold text-lucrei-gold">Termos de uso</Text>
               </Pressable>
-              <Pressable onPress={() => Linking.openURL(`${API_URL}/privacidade`)} hitSlop={6}>
-                <Text className="text-xs font-medium text-lucrei-gold">Política de privacidade</Text>
+              <Pressable onPress={() => Linking.openURL(`${API_URL}/privacidade`)} hitSlop={6} className="py-1">
+                <Text className="text-[13px] font-semibold text-lucrei-gold">Política de privacidade</Text>
               </Pressable>
             </View>
           ) : null}
