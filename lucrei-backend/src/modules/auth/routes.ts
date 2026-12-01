@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { OAuth2Client } from 'google-auth-library';
 import type { JWTVerifyGetKey } from 'jose' with { 'resolution-mode': 'import' };
 
+import { normalizeBrazilianPhone, PHONE_INVALID_MESSAGE } from '../../lib/phone';
 import { prisma } from '../../lib/prisma';
 import { sendPushNotification } from '../../lib/push-notifications';
 import { getOrdersThisMonth } from '../../lib/sales-usage';
@@ -87,14 +88,21 @@ const signupSchema = {
     name: { type: 'string', minLength: 1 },
     email: { type: 'string', format: 'email' },
     password: { type: 'string', minLength: 6 },
+    // Opcional de propósito: o app iOS (Apple não aceita exigir telefone pra
+    // criar conta, guideline 5.1.1) e builds antigos do Android não mandam.
+    // Quando vem, precisa ser válido (ver normalizeBrazilianPhone).
+    phone: { type: 'string' },
   },
 } as const;
 
-const updateNameSchema = {
+// Nome e/ou WhatsApp - pelo menos um dos dois. Builds antigos só mandam
+// { name } e continuam funcionando igual. phone: null apaga o número.
+const updateMeSchema = {
   type: 'object',
-  required: ['name'],
+  anyOf: [{ required: ['name'] }, { required: ['phone'] }],
   properties: {
     name: { type: 'string', minLength: 1 },
+    phone: { type: ['string', 'null'] },
   },
 } as const;
 
@@ -138,8 +146,8 @@ function loginRateLimitKey(request: FastifyRequest) {
 }
 
 type Credentials = { email: string; password: string };
-type SignupBody = { name: string; email: string; password: string };
-type UpdateNameBody = { name: string };
+type SignupBody = { name: string; email: string; password: string; phone?: string };
+type UpdateMeBody = { name?: string; phone?: string | null };
 type ChangePasswordBody = { currentPassword?: string; newPassword: string };
 type PushTokenBody = { token: string };
 
@@ -151,6 +159,14 @@ export async function authRoutes(app: FastifyInstance) {
       const { name, password } = request.body;
       const email = request.body.email.trim().toLowerCase();
 
+      let phone: string | null = null;
+      if (request.body.phone != null && request.body.phone.trim() !== '') {
+        phone = normalizeBrazilianPhone(request.body.phone);
+        if (!phone) {
+          return reply.status(400).send({ message: PHONE_INVALID_MESSAGE });
+        }
+      }
+
       const existing = await prisma.user.findUnique({ where: { email } });
       if (existing) {
         return reply.status(409).send({ message: 'E-mail já cadastrado.' });
@@ -158,7 +174,7 @@ export async function authRoutes(app: FastifyInstance) {
 
       const passwordHash = await bcrypt.hash(password, 10);
       const user = await prisma.user.create({
-        data: { name, email, passwordHash },
+        data: { name, email, passwordHash, phone },
         include: userWithPlan,
       });
 
@@ -315,13 +331,26 @@ export async function authRoutes(app: FastifyInstance) {
     return reply.send({ ...await serializeUser(user), salesUsedThisMonth });
   });
 
-  app.patch<{ Body: UpdateNameBody }>(
+  app.patch<{ Body: UpdateMeBody }>(
     '/auth/me',
-    { onRequest: [app.authenticate], schema: { body: updateNameSchema } },
+    { onRequest: [app.authenticate], schema: { body: updateMeSchema } },
     async (request, reply) => {
+      const data: { name?: string; phone?: string | null } = {};
+      if (request.body.name !== undefined) data.name = request.body.name;
+      if (request.body.phone !== undefined) {
+        if (request.body.phone === null || request.body.phone.trim() === '') {
+          data.phone = null;
+        } else {
+          const phone = normalizeBrazilianPhone(request.body.phone);
+          if (!phone) {
+            return reply.status(400).send({ message: PHONE_INVALID_MESSAGE });
+          }
+          data.phone = phone;
+        }
+      }
       const user = await prisma.user.update({
         where: { id: request.user.sub },
-        data: { name: request.body.name },
+        data,
         include: userWithPlan,
       });
       return reply.send(await serializeUser(user));

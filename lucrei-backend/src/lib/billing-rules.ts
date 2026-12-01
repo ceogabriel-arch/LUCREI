@@ -10,6 +10,13 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // duplicado aqui de propósito pra este arquivo não importar o prisma.
 export const GRACE_DAYS = 7;
 
+// Prazo do aviso de vencimento: quando o mês pago acaba sem renovação
+// confirmada, a conta continua liberada por mais esses dias com um aviso
+// "pague até DD/MM" - também cobre a renovação demorar a confirmar (cartão
+// em retentativa, Pix pago no último dia, webhook atrasado). Só depois vira
+// past_due. Ver paid-period-expiry.ts.
+export const PAID_PERIOD_TOLERANCE_DAYS = 2;
+
 /**
  * currentPeriodEnd a gravar quando o acesso é REVOGADO (estorno, chargeback,
  * reembolso da Apple). getSubscriptionAccessStatus conta a carência a partir
@@ -34,11 +41,11 @@ export function revokedAccessPeriodEnd(now = Date.now()): Date {
  * a partir da criação.
  */
 export function inheritedGraceSince(
-  previous: { currentPeriodEnd: Date | null; createdAt: Date } | null,
+  previous: { currentPeriodEnd: Date | null; createdAt: Date; paymentDueAt?: Date | null } | null,
   now = new Date()
 ): Date | null {
   if (!previous) return null;
-  const since = previous.currentPeriodEnd ?? previous.createdAt;
+  const since = previous.paymentDueAt ?? previous.currentPeriodEnd ?? previous.createdAt;
   return since.getTime() < now.getTime() ? since : now;
 }
 

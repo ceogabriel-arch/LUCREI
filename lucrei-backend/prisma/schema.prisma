@@ -74,6 +74,10 @@ model User {
   // Vira true pra sempre assim que a conta define uma senha real.
   hasPassword                 Boolean            @default(true)
   name                        String?
+  // WhatsApp da conta, só dígitos com DDI: 55 + DDD + número (12 ou 13
+  // dígitos, ver lib/phone.ts). Opcional no banco: contas antigas, login
+  // Google/Apple e o app iOS (Apple não deixa exigir telefone) não têm.
+  phone                       String?
   subscriptionStatus          SubscriptionStatus @default(trialing)
   planId                      String?
   document                    String?
@@ -524,6 +528,12 @@ model Subscription {
   providerSubscriptionId  String?
   status                  SubscriptionStatus   @default(trialing)
   currentPeriodEnd        DateTime?
+  // Prazo pra pagar depois que o mês pago acabou sem renovação confirmada
+  // (aviso de 2 dias, ver lib/paid-period-expiry.ts). Enquanto preenchido e
+  // no futuro, a conta continua liberada com um aviso; passou dele, vira
+  // past_due e a carência de 7 dias conta a partir daqui. Zerado sempre que
+  // um pagamento novo avança currentPeriodEnd.
+  paymentDueAt            DateTime?
   lastInvoiceUrl          String?
   createdAt               DateTime             @default(now())
   updatedAt               DateTime             @updatedAt

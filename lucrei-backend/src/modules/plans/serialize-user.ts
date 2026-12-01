@@ -26,6 +26,7 @@ export async function serializeUser(user: UserWithPlan) {
     id: user.id,
     name: user.name,
     email: user.email,
+    phone: user.phone,
     hasPassword: user.hasPassword,
     createdAt: user.createdAt,
     subscriptionStatus: user.subscriptionStatus,
@@ -35,6 +36,14 @@ export async function serializeUser(user: UserWithPlan) {
     // "graceDaysLeft" é só informativo pro app mostrar contagem regressiva.
     subscriptionBlocked: access.blocked,
     subscriptionGraceDaysLeft: access.graceDaysLeft,
+    // Mês pago venceu sem renovação e a conta está no aviso de 2 dias (ver
+    // paid-period-expiry.ts) - o app mostra "pague até DD/MM". Só enquanto
+    // ainda está liberada ('active'); depois disso quem avisa é o
+    // past_due/carência de sempre.
+    paymentDueAt:
+      user.subscriptionStatus === 'active' && subscription?.status === 'active' && subscription.paymentDueAt
+        ? subscription.paymentDueAt
+        : null,
     // % de desconto já preso na assinatura atual, esperando a 1ª cobrança -
     // null quando não tem cupom pendente nenhum.
     pendingCouponPercentOff: subscription?.pendingCouponPercentOff ?? null,

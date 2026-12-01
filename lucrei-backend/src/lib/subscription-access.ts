@@ -47,7 +47,11 @@ export async function getSubscriptionAccessStatus(user: User): Promise<Subscript
       where: { userId: user.id, status: { not: 'canceled' } },
       orderBy: { createdAt: 'desc' },
     })) ?? (await prisma.subscription.findFirst({ where: { userId: user.id }, orderBy: { createdAt: 'desc' } }));
-  const since = subscription?.currentPeriodEnd ?? subscription?.createdAt ?? user.updatedAt;
+  // paymentDueAt (prazo do aviso de vencimento, ver paid-period-expiry.ts)
+  // vem antes: quando o mês pago venceu e a pessoa ganhou 2 dias pra pagar,
+  // os 7 dias de carência contam a partir do fim desse prazo, não do fim do
+  // mês pago (senão quem estava semanas atrasado bloquearia na hora).
+  const since = subscription?.paymentDueAt ?? subscription?.currentPeriodEnd ?? subscription?.createdAt ?? user.updatedAt;
   const graceExpiresAt = new Date(since.getTime() + SUBSCRIPTION_GRACE_DAYS * 24 * 60 * 60 * 1000);
   const now = new Date();
 

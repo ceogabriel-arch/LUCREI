@@ -14,6 +14,7 @@ import Fastify, { type FastifyError } from 'fastify';
 import { prisma } from './lib/prisma';
 import { startCanceledSubscriptionExpiryWatchdog } from './lib/canceled-subscription-expiry-watchdog';
 import { startHypercashExpiryWatchdog } from './lib/hypercash-expiry-watchdog';
+import { startPaidPeriodExpiryWatchdog } from './lib/paid-period-expiry';
 import { startIfoodPollWatchdog } from './lib/ifood-poll-watchdog';
 import { startFood99FinancialWatchdog } from './lib/food99-financial-watchdog';
 import { startShopSyncWatchdog } from './lib/shop-sync-watchdog';
@@ -260,6 +261,12 @@ async function main() {
   // acesso (getSubscriptionAccessStatus só reage a 'past_due'), liberado pra
   // sempre depois de cancelar. Ver canceled-subscription-expiry-watchdog.ts.
   startCanceledSubscriptionExpiryWatchdog(app.log);
+
+  // Marca sozinho como 'past_due' quem tem assinatura 'active' mas o mês
+  // pago já acabou (+2 dias de folga) sem renovação confirmada - antes o
+  // acesso só caía se a HyperCash avisasse, e uma conta que pagou só a 1ª
+  // mensalidade continuou liberada semanas depois. Ver paid-period-expiry.ts.
+  startPaidPeriodExpiryWatchdog(app);
 }
 
 main().catch((err) => {

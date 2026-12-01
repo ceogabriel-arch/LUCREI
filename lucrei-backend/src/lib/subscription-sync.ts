@@ -19,6 +19,31 @@ export function mapHypercashStatus(hcStatus: HypercashSubscription['status']): '
 }
 
 /**
+ * Status efetivo de uma assinatura HyperCash - usar no lugar de
+ * mapHypercashStatus sempre que a decisão for liberar/bloquear acesso.
+ *
+ * Achado ao vivo (01/12/2026): a HyperCash continuava devolvendo "active"
+ * pra uma assinatura cuja renovação não foi paga. Depois que o watchdog de
+ * paid-period-expiry.ts marca a conta 'past_due' (mês pago vencido + prazo
+ * de aviso esgotado), um "active" da HyperCash com o período pago ainda no
+ * passado NÃO pode liberar a conta de novo - só um período pago novo (data
+ * no futuro) libera. No sentido contrário não mexe: quem está 'active' com
+ * o mês vencido fica a cargo do watchdog (que avisa 2 dias antes de
+ * bloquear), não desta função.
+ */
+export function resolveHypercashStatus(
+  hcStatus: HypercashSubscription['status'],
+  periodEnd: Date | null | undefined,
+  localStatus: string,
+  now = Date.now()
+): 'active' | 'past_due' | 'canceled' {
+  const mapped = mapHypercashStatus(hcStatus);
+  if (mapped !== 'active') return mapped;
+  if (localStatus === 'past_due' && periodEnd && periodEnd.getTime() <= now) return 'past_due';
+  return 'active';
+}
+
+/**
  * Rede de segurança pro caso do webhook do Mercado Pago não chegar (já
  * observado no sandbox deles). Consulta o status real da assinatura direto
  * na API sempre que o nosso banco ainda não está num estado final.
@@ -111,8 +136,15 @@ export async function reconcileHypercashSubscription(userId: string, log?: { err
     // nada pra reconciliar, não é erro.
     if (!hcSubscription) return;
 
-    const status = mapHypercashStatus(hcSubscription.status);
     const nextPeriodEnd = hcSubscription.currentPeriodEnd ? new Date(hcSubscription.currentPeriodEnd) : undefined;
+    // resolveHypercashStatus, não mapHypercashStatus: sem isso, depois do
+    // watchdog marcar 'past_due' (mês pago vencido), o próximo /auth/me via
+    // a HyperCash ainda dizendo "active" e liberava a conta de novo.
+    const status = resolveHypercashStatus(
+      hcSubscription.status,
+      nextPeriodEnd ?? subscription.currentPeriodEnd,
+      subscription.status
+    );
 
     const statusChanged = status !== subscription.status;
     const periodChanged =
@@ -122,7 +154,13 @@ export async function reconcileHypercashSubscription(userId: string, log?: { err
     await prisma.$transaction([
       prisma.subscription.update({
         where: { id: subscription.id },
-        data: { ...(statusChanged ? { status } : {}), ...(periodChanged ? { currentPeriodEnd: nextPeriodEnd } : {}) },
+        data: {
+          ...(statusChanged ? { status } : {}),
+          ...(periodChanged ? { currentPeriodEnd: nextPeriodEnd } : {}),
+          // Período pago novo (renovação paga) encerra o aviso de vencimento
+          // - ver paymentDueAt no schema / paid-period-expiry.ts.
+          ...(periodChanged && nextPeriodEnd!.getTime() > Date.now() ? { paymentDueAt: null } : {}),
+        },
       }),
       ...(statusChanged ? [prisma.user.update({ where: { id: userId }, data: { subscriptionStatus: status } })] : []),
     ]);

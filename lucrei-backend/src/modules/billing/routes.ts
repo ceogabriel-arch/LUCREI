@@ -10,7 +10,7 @@ import { verifyHypercashSignature } from '../../lib/hypercash-webhook';
 import { prisma } from '../../lib/prisma';
 import { ensureCurrentPixCharge } from '../../lib/pix-billing';
 import { formatBRL, sendPushNotification } from '../../lib/push-notifications';
-import { mapHypercashStatus, mapMercadoPagoStatus } from '../../lib/subscription-sync';
+import { mapHypercashStatus, mapMercadoPagoStatus, resolveHypercashStatus } from '../../lib/subscription-sync';
 import { getPayment, getPreapproval, updatePreapprovalValue } from '../../mercadopago-client';
 import {
   cancelSubscription as cancelHypercashSubscription,
@@ -208,7 +208,13 @@ async function handleChargeReversed(
       // Assinatura já cancelada continua 'canceled' (mudar de volta faria
       // /plans/select tentar reaproveitar uma assinatura morta) - só a data
       // é recuada, e o usuário é que vira past_due.
-      data: { ...(subscription.status === 'canceled' ? {} : { status: 'past_due' }), currentPeriodEnd: revokedAccessPeriodEnd() },
+      // paymentDueAt zerado: a carência passa a contar de currentPeriodEnd
+      // (já recuado), senão um aviso de vencimento em andamento ganharia dias.
+      data: {
+        ...(subscription.status === 'canceled' ? {} : { status: 'past_due' }),
+        currentPeriodEnd: revokedAccessPeriodEnd(),
+        paymentDueAt: null,
+      },
     });
     await tx.user.update({ where: { id: subscription.userId }, data: { subscriptionStatus: 'past_due' } });
   });
@@ -260,7 +266,7 @@ async function handlePaymentEvent(app: FastifyInstance, dataId: string) {
 
     await tx.subscription.update({
       where: { id: subscription.id },
-      data: { status: 'active', currentPeriodEnd: charge.periodEnd },
+      data: { status: 'active', currentPeriodEnd: charge.periodEnd, paymentDueAt: null },
     });
     return tx.user.update({
       where: { id: subscription.userId },
@@ -338,13 +344,22 @@ async function handleHypercashSubscriptionEvent(app: FastifyInstance, data: Hype
   }
 
   const nextPeriodEnd = subData.currentPeriodEnd ? new Date(subData.currentPeriodEnd) : undefined;
+  // "active" da HyperCash com o período pago já vencido não libera acesso -
+  // ver resolveHypercashStatus (subscription-sync.ts). Sem isso, um webhook
+  // qualquer da assinatura reativava uma conta que o watchdog de período
+  // vencido acabou de marcar 'past_due'.
+  const effectiveStatus = resolveHypercashStatus(
+    subData.status,
+    nextPeriodEnd ?? subscription.currentPeriodEnd,
+    subscription.status
+  );
 
-  const statusChanged = status !== subscription.status;
+  const statusChanged = effectiveStatus !== subscription.status;
   const periodChanged =
     nextPeriodEnd !== undefined && nextPeriodEnd.getTime() !== (subscription.currentPeriodEnd?.getTime() ?? -1);
   // Plano escolhido em /plans/select que só vale depois de pago (ver
   // pendingPlanId no schema) - aplicado aqui, quando a HyperCash confirma.
-  const applyPendingPlan = status === 'active' && subscription.pendingPlanId !== null;
+  const applyPendingPlan = effectiveStatus === 'active' && subscription.pendingPlanId !== null;
   // Reentrega do mesmo evento (a HyperCash pode reenviar, como a Mercado
   // Pago já faz) vira um no-op aqui - idempotente sem precisar de guarda
   // explícita, já que só grava quando algo de fato mudou.
@@ -354,8 +369,11 @@ async function handleHypercashSubscriptionEvent(app: FastifyInstance, data: Hype
     prisma.subscription.update({
       where: { id: subscription.id },
       data: {
-        ...(statusChanged ? { status } : {}),
+        ...(statusChanged ? { status: effectiveStatus } : {}),
         ...(periodChanged ? { currentPeriodEnd: nextPeriodEnd } : {}),
+        // Período pago novo (renovação paga) encerra o aviso de vencimento -
+        // ver paymentDueAt no schema / paid-period-expiry.ts.
+        ...(periodChanged && nextPeriodEnd!.getTime() > Date.now() ? { paymentDueAt: null } : {}),
         ...(applyPendingPlan ? { pendingPlanId: null } : {}),
       },
     }),
@@ -364,7 +382,7 @@ async function handleHypercashSubscriptionEvent(app: FastifyInstance, data: Hype
           prisma.user.update({
             where: { id: subscription.userId },
             data: {
-              ...(statusChanged ? { subscriptionStatus: status } : {}),
+              ...(statusChanged ? { subscriptionStatus: effectiveStatus } : {}),
               ...(applyPendingPlan ? { planId: subscription.pendingPlanId } : {}),
             },
           }),
@@ -372,7 +390,7 @@ async function handleHypercashSubscriptionEvent(app: FastifyInstance, data: Hype
       : []),
   ]);
 
-  if (statusChanged && status === 'active') {
+  if (statusChanged && effectiveStatus === 'active') {
     const user = await prisma.user.findUnique({ where: { id: subscription.userId } });
     if (user?.pushToken) {
       await sendPushNotification(

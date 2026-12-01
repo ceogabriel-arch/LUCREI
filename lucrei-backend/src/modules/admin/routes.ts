@@ -13,19 +13,39 @@ import { STUCK_SYNC_MINUTES, STUCK_BACKFILL_MINUTES } from '../../lib/sync-watch
 export async function adminRoutes(app: FastifyInstance) {
   app.get('/admin/users', { onRequest: [app.authenticate, requireAdmin] }, async () => {
     const users = await prisma.user.findMany({
-      include: { plan: true, _count: { select: { shops: true } } },
+      include: {
+        plan: true,
+        _count: { select: { shops: true } },
+        // Assinatura atual (mais recente não cancelada) - de onde sai até
+        // quando o plano está pago e o prazo do aviso de vencimento.
+        subscriptions: {
+          where: { status: { not: 'canceled' } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { provider: true, status: true, currentPeriodEnd: true, paymentDueAt: true },
+        },
+      },
       orderBy: { createdAt: 'desc' },
     });
-    return users.map((u) => ({
-      id: u.id,
-      email: u.email,
-      name: u.name,
-      subscriptionStatus: u.subscriptionStatus,
-      planName: u.plan?.name ?? null,
-      shopsCount: u._count.shops,
-      createdAt: u.createdAt,
-      trialEndsAt: u.trialEndsAt,
-    }));
+    return users.map((u) => {
+      const sub = u.subscriptions[0] ?? null;
+      return {
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        phone: u.phone,
+        subscriptionStatus: u.subscriptionStatus,
+        planName: u.plan?.name ?? null,
+        shopsCount: u._count.shops,
+        createdAt: u.createdAt,
+        trialEndsAt: u.trialEndsAt,
+        // Fim do período pago atual (null = sem assinatura paga) e prazo do
+        // aviso de vencimento (null = sem aviso em andamento).
+        paidUntil: sub?.currentPeriodEnd ?? null,
+        paymentDueAt: sub?.paymentDueAt ?? null,
+        paymentProvider: sub?.provider ?? null,
+      };
+    });
   });
 
   app.get('/admin/reward-claims', { onRequest: [app.authenticate, requireAdmin] }, async () => {

@@ -12,6 +12,7 @@ function buildUser(overrides: Partial<UserWithPlan> = {}): UserWithPlan {
     passwordHash: 'super-secret-hash',
     hasPassword: true,
     name: 'Ana',
+    phone: null,
     subscriptionStatus: 'trialing',
     planId: null,
     document: null,
