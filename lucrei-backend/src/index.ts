@@ -12,6 +12,8 @@ import staticFiles from '@fastify/static';
 import Fastify, { type FastifyError } from 'fastify';
 
 import { prisma } from './lib/prisma';
+import { redactUrlSecrets } from './lib/log-redact';
+import { resolvePublicAssetPath } from './lib/static-path';
 import { startCanceledSubscriptionExpiryWatchdog } from './lib/canceled-subscription-expiry-watchdog';
 import { startHypercashExpiryWatchdog } from './lib/hypercash-expiry-watchdog';
 import { startPaidPeriodExpiryWatchdog } from './lib/paid-period-expiry';
@@ -46,7 +48,25 @@ import { syncRoutes } from './modules/sync/routes';
 // Railway coloca a API atrás de um proxy - sem isso, request.ip volta sempre
 // o IP interno do proxy (o mesmo pra todo mundo), o que quebraria o rate
 // limit por IP abaixo.
-const app = Fastify({ logger: true, trustProxy: true });
+const app = Fastify({
+  logger: {
+    serializers: {
+      // Mesmos campos do serializer padrão do Fastify, só com a query string
+      // sem segredos (token de redefinição de senha, code/state de OAuth) -
+      // ver lib/log-redact.ts.
+      req(request) {
+        return {
+          method: request.method,
+          url: redactUrlSecrets(request.url),
+          host: request.host,
+          remoteAddress: request.ip,
+          remotePort: request.socket?.remotePort,
+        };
+      },
+    },
+  },
+  trustProxy: true,
+});
 
 async function main() {
   if (!process.env.JWT_SECRET) {
@@ -155,7 +175,10 @@ async function main() {
     const url = request.raw.url?.split('?')[0] ?? '';
     if (!url.includes('/_expo/static/') || !/\.(js|css)$/.test(url)) return;
 
-    const filePath = path.join(__dirname, '..', 'public', decodeURIComponent(url));
+    // Nunca deixa sair de public/ (ver lib/static-path.ts); URL inválida cai
+    // no @fastify/static abaixo, que já recusa sozinho.
+    const filePath = resolvePublicAssetPath(path.join(__dirname, '..', 'public'), url);
+    if (!filePath) return;
     const acceptEncoding = request.headers['accept-encoding'] ?? '';
     const contentType = url.endsWith('.css') ? 'text/css; charset=utf-8' : 'application/javascript; charset=utf-8';
 

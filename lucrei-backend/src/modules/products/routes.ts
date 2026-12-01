@@ -52,6 +52,33 @@ const batchUpsertSchema = {
   },
 } as const;
 
+// /products/export não tinha schema nenhum: "items" sem limite de tamanho
+// (cada item vira 2 consultas ao banco em sequência - um request só com
+// dezenas de milhares de itens segurava o servidor) e itemId podia chegar
+// como objeto, virando filtro do Prisma (ex: { "not": null }) em vez de um
+// id. Mesmo teto do batch de custos ("Selecionar todos" exporta o catálogo).
+export const productsExportSchema = {
+  type: 'object',
+  required: ['items'],
+  properties: {
+    items: {
+      type: 'array',
+      minItems: 1,
+      maxItems: MAX_BATCH_ITEMS,
+      items: {
+        type: 'object',
+        required: ['shopId', 'itemId'],
+        properties: {
+          shopId: { type: 'string', minLength: 1, maxLength: 100 },
+          itemId: { type: 'string', minLength: 1, maxLength: 100 },
+          name: { type: 'string', maxLength: 500 },
+        },
+      },
+    },
+    period: { type: 'string', maxLength: 20 },
+  },
+} as const;
+
 async function requireOwnedShop(userId: string, shopId: string) {
   return prisma.shop.findFirst({ where: { id: shopId, userId } });
 }
@@ -540,7 +567,7 @@ export async function productRoutes(app: FastifyInstance) {
   // identificando de qual item cada linha é.
   app.post<{ Body: { items: { shopId: string; itemId: string; name?: string }[]; period?: Period } }>(
     '/products/export',
-    { onRequest: [app.authenticate] },
+    { onRequest: [app.authenticate], schema: { body: productsExportSchema } },
     async (request, reply) => {
       const { items, period: bodyPeriod } = request.body;
       if (!Array.isArray(items) || items.length === 0) {

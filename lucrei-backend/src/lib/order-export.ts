@@ -39,7 +39,13 @@ export function csvNumber(n: number) {
 
 // Só precisa escapar se o campo tiver o delimitador, aspas ou quebra de
 // linha - produto poderia ter ";" ou quebra de linha no nome.
-export function csvField(value: string) {
+//
+// Texto começando com = + - @ (ou tab/CR) o Excel interpreta como fórmula
+// ao abrir o CSV - nome de produto vem do marketplace, então um nome tipo
+// =HYPERLINK(...) virava fórmula ativa na planilha do lojista ("CSV
+// injection"). Prefixo ' força o Excel a tratar como texto.
+export function csvField(rawValue: string) {
+  const value = /^[=+\-@\t\r]/.test(rawValue) ? `'${rawValue}` : rawValue;
   if (/[;"\n]/.test(value)) {
     return `"${value.replace(/"/g, '""')}"`;
   }

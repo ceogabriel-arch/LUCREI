@@ -322,7 +322,12 @@ export function verifyWebhookSignature(rawBody: string, headerSign: string | und
   if (!headerSign) return false;
   const { appSecret } = getConfig();
   const expected = crypto.createHash('md5').update(rawBody + appSecret).digest('hex');
-  return expected === headerSign;
+  // Comparação em tempo constante (mesmo critério dos webhooks da HyperCash/
+  // Mercado Pago/Shopee) - "===" vaza pelo tempo de resposta quantos
+  // caracteres iniciais bateram.
+  const expectedBuf = Buffer.from(expected);
+  const providedBuf = Buffer.from(headerSign);
+  return expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
 }
 
 export { parseBigSafe };

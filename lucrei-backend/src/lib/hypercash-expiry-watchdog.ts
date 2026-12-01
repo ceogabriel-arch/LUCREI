@@ -99,10 +99,52 @@ export async function expireStaleCheckouts(logger?: FastifyBaseLogger): Promise<
   return expired;
 }
 
+// Mesma regra de 24h, pros links avulsos de upgrade proporcional
+// (createProratedUpgradeCharge). O valor deles é calculado pelo tempo que
+// faltava no ciclo NA HORA em que o link foi gerado - sem expirar, dava pra
+// gerar o link no último dia do ciclo (valor quase zero), esperar a renovação
+// e só então pagar: o plano mais caro era aplicado pro ciclo novo inteiro
+// pagando centavos. Desativa o link primeiro e só marca 'canceled' se deu
+// certo (senão tenta de novo na próxima rodada). Se o pagamento tiver
+// acontecido bem no limite, o webhook continua aplicando normalmente
+// (handleHypercashUpgradeChargeEvent só ignora status 'paid').
+export async function expireStaleUpgradeCharges(logger?: FastifyBaseLogger): Promise<number> {
+  const cutoff = new Date(Date.now() - PENDING_CHECKOUT_EXPIRY_HOURS * 60 * 60 * 1000);
+  const candidates = await prisma.hypercashUpgradeCharge.findMany({
+    where: { status: 'pending', createdAt: { lt: cutoff } },
+  });
+
+  let expired = 0;
+  for (const charge of candidates) {
+    try {
+      // O endpoint da HyperCash é um "toggle" - se o link já estava
+      // desativado (ex.: rodada anterior desativou mas falhou ao gravar
+      // aqui), a chamada o REATIVA. Confere o estado devolvido e desfaz.
+      const link = await deactivatePaymentLink(charge.paymentLinkId);
+      if (link?.active === true) await deactivatePaymentLink(charge.paymentLinkId);
+    } catch (err) {
+      logger?.error({ err, chargeId: charge.id }, 'watchdog: falha ao desativar link de upgrade expirado na HyperCash');
+      continue;
+    }
+    const updated = await prisma.hypercashUpgradeCharge.updateMany({
+      where: { id: charge.id, status: 'pending' },
+      data: { status: 'canceled' },
+    });
+    if (updated.count > 0) {
+      expired++;
+      logger?.warn({ chargeId: charge.id, paymentLinkId: charge.paymentLinkId }, 'watchdog: link de upgrade proporcional expirado (24h sem pagamento)');
+    }
+  }
+  return expired;
+}
+
 export function startHypercashExpiryWatchdog(logger: FastifyBaseLogger): void {
   const run = () => {
     expireStaleCheckouts(logger).catch((err) => {
       logger.error({ err }, 'watchdog: falha ao verificar links de pagamento pendentes');
+    });
+    expireStaleUpgradeCharges(logger).catch((err) => {
+      logger.error({ err }, 'watchdog: falha ao verificar links de upgrade pendentes');
     });
   };
   run();

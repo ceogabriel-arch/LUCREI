@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { encrypt } from '../../lib/crypto';
 import { sendShopReconnectAttemptEmail } from '../../lib/email';
+import { safeOAuthReturnUrl } from '../../lib/oauth-return-url';
 import { prisma } from '../../lib/prisma';
 import { trackRecentOrderEvent } from '../../lib/recent-order-events';
 import { isSyncBlockedCached } from '../../lib/sync-access';
@@ -80,7 +81,8 @@ export async function shopRoutes(app: FastifyInstance) {
         }
       }
 
-      const returnUrl = request.query.returnUrl || DEFAULT_RETURN_URL;
+      // Só destinos do próprio app - ver lib/oauth-return-url.ts.
+      const returnUrl = safeOAuthReturnUrl(request.query.returnUrl, DEFAULT_RETURN_URL);
       // 15min dava "invalid_state" pra quem demorasse no login/SMS da própria
       // Shopee (2FA, trocar de conta, etc) - o link em si continua válido,
       // só o nosso token de estado é que vencia cedo demais.
@@ -102,7 +104,8 @@ export async function shopRoutes(app: FastifyInstance) {
     try {
       const payload = app.jwt.verify<{ sub: string; returnUrl: string }>(state);
       userId = payload.sub;
-      returnUrl = payload.returnUrl || DEFAULT_RETURN_URL;
+      // Conferido de novo aqui: cobre states emitidos antes dessa validação.
+      returnUrl = safeOAuthReturnUrl(payload.returnUrl, DEFAULT_RETURN_URL);
     } catch {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=invalid_state`);
     }

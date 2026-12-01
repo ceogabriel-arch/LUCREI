@@ -16,6 +16,9 @@ const PROXY_SIZE = 160; // cobre a miniatura de 48dp até ~3.3x de densidade de 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 1000;
 const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
+const MAX_INPUT_PIXELS = 50_000_000;
+const MAX_REDIRECTS = 3;
+const FETCH_TIMEOUT_MS = 8000;
 
 const imageCache = new Map<string, { expiresAt: number; body: Buffer }>();
 
@@ -47,6 +50,78 @@ export function normalizeProductImageUrl(raw: string): string | null {
   return parsed.toString();
 }
 
+type FetchImageResult = { ok: true; body: Buffer } | { ok: false; message: string };
+
+/**
+ * Busca a imagem original com as mesmas garantias da checagem de host acima.
+ * - Redirecionamentos seguidos à mão, conferindo a lista de hosts em CADA
+ *   salto: o fetch padrão seguia qualquer redirect, então uma URL de um host
+ *   permitido que redirecionasse (ex.: alguma rota de redirect do site
+ *   shopee.com.br) levava o servidor a buscar um endereço interno/qualquer
+ *   (SSRF).
+ * - Tamanho limitado enquanto baixa (Content-Length + contagem dos bytes),
+ *   em vez de baixar tudo pra memória e só depois comparar com o limite.
+ * - Um timeout só pra toda a cadeia (redirects + corpo).
+ */
+export async function fetchAllowedImage(url: string, fetchImpl: typeof fetch = fetch): Promise<FetchImageResult> {
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  let current = url;
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const res = await fetchImpl(current, { signal, redirect: 'manual' });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      await res.body?.cancel().catch(() => {});
+      if (!location) return { ok: false, message: 'Falha ao buscar imagem original.' };
+      let next: string;
+      try {
+        next = new URL(location, current).toString();
+      } catch {
+        return { ok: false, message: 'Falha ao buscar imagem original.' };
+      }
+      const normalized = normalizeProductImageUrl(next);
+      if (!normalized) return { ok: false, message: 'Host de imagem não permitido.' };
+      current = normalized;
+      continue;
+    }
+
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: false, message: 'Falha ao buscar imagem original.' };
+    }
+    const contentType = res.headers.get('content-type') ?? '';
+    if (!contentType.startsWith('image/')) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: false, message: 'Resposta não é uma imagem.' };
+    }
+    const declaredLength = Number(res.headers.get('content-length') ?? '');
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_SOURCE_BYTES) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: false, message: 'Imagem original grande demais.' };
+    }
+
+    if (!res.body) return { ok: true, body: Buffer.from(await res.arrayBuffer()) };
+
+    const chunks: Buffer[] = [];
+    let total = 0;
+    const reader = res.body.getReader();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_SOURCE_BYTES) {
+        await reader.cancel().catch(() => {});
+        return { ok: false, message: 'Imagem original grande demais.' };
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return { ok: true, body: Buffer.concat(chunks) };
+  }
+
+  return { ok: false, message: 'Falha ao buscar imagem original.' };
+}
+
 export async function productImageProxyRoutes(app: FastifyInstance) {
   app.get<{ Querystring: { url?: string } }>('/products/image-proxy', async (request, reply) => {
     if (!request.query.url) return reply.status(400).send({ message: 'url é obrigatório.' });
@@ -64,19 +139,13 @@ export async function productImageProxyRoutes(app: FastifyInstance) {
     }
 
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-      if (!res.ok) return reply.status(502).send({ message: 'Falha ao buscar imagem original.' });
-      const contentType = res.headers.get('content-type') ?? '';
-      if (!contentType.startsWith('image/')) {
-        return reply.status(502).send({ message: 'Resposta não é uma imagem.' });
-      }
+      const fetched = await fetchAllowedImage(url);
+      if (!fetched.ok) return reply.status(502).send({ message: fetched.message });
+      const original = fetched.body;
 
-      const original = Buffer.from(await res.arrayBuffer());
-      if (original.byteLength > MAX_SOURCE_BYTES) {
-        return reply.status(502).send({ message: 'Imagem original grande demais.' });
-      }
-
-      const resized = await sharp(original)
+      // limitInputPixels: imagem pequena em bytes mas gigante em pixels
+      // ("bomba de descompressão") estouraria memória/CPU no resize.
+      const resized = await sharp(original, { limitInputPixels: MAX_INPUT_PIXELS })
         .resize(PROXY_SIZE, PROXY_SIZE, { fit: 'cover' })
         .webp({ quality: 72 })
         .toBuffer();

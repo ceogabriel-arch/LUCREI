@@ -70,7 +70,13 @@ export async function adminRoutes(app: FastifyInstance) {
 
   app.patch<{ Params: { id: string }; Body: { fulfilled: boolean } }>(
     '/admin/reward-claims/:id',
-    { onRequest: [app.authenticate, requireAdmin] },
+    {
+      onRequest: [app.authenticate, requireAdmin],
+      // Sem schema, corpo ausente estourava 500 (request.body undefined).
+      schema: {
+        body: { type: 'object', required: ['fulfilled'], properties: { fulfilled: { type: 'boolean' } } },
+      },
+    },
     async (request, reply) => {
       const claim = await prisma.rewardClaim.findUnique({ where: { id: request.params.id } });
       if (!claim) return reply.status(404).send({ message: 'Resgate não encontrado.' });

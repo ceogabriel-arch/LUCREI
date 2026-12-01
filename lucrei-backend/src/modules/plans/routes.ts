@@ -10,7 +10,7 @@ import {
 } from '../../hypercash-client';
 import { inheritedGraceSince, planWhilePaymentPending } from '../../lib/billing-rules';
 import { cancelLegacyMercadoPagoSubscription } from '../../lib/cancel-other-provider-subscription';
-import { applyPercentOff, validateCoupon } from '../../lib/coupons';
+import { applyPercentOff, claimCouponRedemption, releaseCouponRedemption, validateCoupon } from '../../lib/coupons';
 import { sendOpsAlertEmail } from '../../lib/email';
 import { prisma } from '../../lib/prisma';
 import { addDays } from '../../lib/pix-billing';
@@ -203,6 +203,7 @@ export async function plansRoutes(app: FastifyInstance) {
       });
 
       let trialEndsAt = user.trialEndsAt;
+      let subscriptionCreatedNow = false;
 
       // Plano que vale (limites) enquanto essa troca não for paga - nunca um
       // plano mais caro sem pagamento (ver planWhilePaymentPending). Quando
@@ -272,6 +273,7 @@ export async function plansRoutes(app: FastifyInstance) {
             pendingPlanId: trial.eligibleForTrial ? null : pendingPlanId,
           },
         });
+        subscriptionCreatedNow = true;
 
         if (trial.eligibleForTrial) {
           await markShopsTrialConsumed(user.id);
@@ -301,6 +303,24 @@ export async function plansRoutes(app: FastifyInstance) {
       if (!needsNewLink) {
         checkoutUrl = subscription.lastInvoiceUrl;
       } else {
+        // Reserva o cupom ANTES de gerar o link com desconto, de forma
+        // atômica (ver claimCouponRedemption) - antes a gravação vinha depois
+        // do link e duas requisições simultâneas passavam as duas pela
+        // validação (limite global estourado, ou 500 com o link com desconto
+        // já criado). Se o link falhar, a reserva é desfeita logo abaixo.
+        if (couponId) {
+          const claim = await claimCouponRedemption(couponId, user.id);
+          if (!claim.ok) {
+            // Assinatura criada agora nesta requisição já nasceu com o
+            // desconto gravado - sem limpar, uma nova tentativa sem cupom
+            // herdaria o desconto que acabou de ser recusado.
+            if (subscriptionCreatedNow) {
+              await prisma.subscription.update({ where: { id: subscription.id }, data: { pendingCouponPercentOff: null } });
+            }
+            return reply.status(400).send({ message: claim.message });
+          }
+        }
+
         if (subscription.providerSubscriptionId && couponId !== null) {
           try {
             await deactivatePaymentLink(subscription.providerSubscriptionId);
@@ -324,6 +344,11 @@ export async function plansRoutes(app: FastifyInstance) {
           checkoutUrl = link.checkoutUrl;
         } catch (err) {
           app.log.error(err);
+          if (couponId) {
+            await releaseCouponRedemption(couponId, user.id).catch((releaseErr) =>
+              app.log.error({ err: releaseErr, couponId, userId: user.id }, 'Falha ao devolver a reserva do cupom.')
+            );
+          }
           // Achado ao vivo (14-15/10): a Mercado Pago ficou sem permissão de
           // cobrar e ninguém soube até um cliente tentar pagar - mesmo
           // alerta aqui, pro mesmo nunca acontecer de novo em silêncio com a
@@ -341,13 +366,10 @@ export async function plansRoutes(app: FastifyInstance) {
           data: { providerSubscriptionId: link.id, lastInvoiceUrl: checkoutUrl, pendingCouponPercentOff: effectivePercentOff },
         });
 
-        // Trava o cupom só numa cobrança de verdade gerada com sucesso -
-        // nunca em só escolher o plano (cliente elegível pro teste grátis
-        // nunca deveria gastar cupom nenhum).
-        if (couponId) {
-          await prisma.coupon.update({ where: { id: couponId }, data: { redeemedCount: { increment: 1 } } });
-          await prisma.couponRedemption.create({ data: { couponId, userId: user.id } });
-        }
+        // O cupom continua só sendo gasto numa cobrança de verdade (reserva
+        // logo acima, desfeita se o link falhar) - nunca em só escolher o
+        // plano (cliente elegível pro teste grátis nunca deveria gastar cupom
+        // nenhum).
       }
 
       // Assinatura reaproveitada (mesmo plano) já tem o pendente certo; só
@@ -372,7 +394,22 @@ export async function plansRoutes(app: FastifyInstance) {
   // cupom (só /plans/select faz isso), é só validação/exibição.
   app.post<{ Body: ValidateCouponBody }>(
     '/coupons/validate',
-    { onRequest: [app.authenticate], schema: { body: validateCouponSchema } },
+    {
+      onRequest: [app.authenticate],
+      schema: { body: validateCouponSchema },
+      // Sem limite próprio, dava pra testar centenas de códigos por minuto
+      // (só o limite geral de 300/min por IP) até achar um cupom válido.
+      // Por conta (não só IP), já que a rota exige login; preHandler porque
+      // request.user só existe depois do authenticate.
+      config: {
+        rateLimit: {
+          max: 20,
+          timeWindow: '10 minutes',
+          hook: 'preHandler',
+          keyGenerator: (request) => `coupon:${request.user?.sub ?? request.ip}`,
+        },
+      },
+    },
     async (request, reply) => {
       const validation = await validateCoupon(request.body.code, request.user.sub);
       if (!validation.ok) {

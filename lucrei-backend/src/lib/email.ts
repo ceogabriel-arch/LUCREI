@@ -74,13 +74,27 @@ export async function sendPasswordResetEmail(app: FastifyInstance, to: string, r
   }
 }
 
+// Nome de loja vem do marketplace (escolhido pelo próprio lojista lá) - sem
+// escapar, um nome com HTML virava link/imagem/texto falso dentro de um
+// e-mail oficial do Lucrei.
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export async function sendShopReconnectAttemptEmail(
   app: FastifyInstance,
   to: string,
-  shopName: string,
-  marketplaceName: string = 'Shopee'
+  rawShopName: string,
+  rawMarketplaceName: string = 'Shopee'
 ) {
   const apiKey = process.env.RESEND_API_KEY;
+  const shopName = escapeHtml(rawShopName);
+  const marketplaceName = escapeHtml(rawMarketplaceName);
   const html = `<meta charset="utf-8">
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
@@ -117,7 +131,7 @@ export async function sendShopReconnectAttemptEmail(
 </body>`;
 
   if (!apiKey) {
-    app.log.info(`[email] RESEND_API_KEY não configurado — alerta de tentativa de reconexão para ${to} (loja ${shopName})`);
+    app.log.info(`[email] RESEND_API_KEY não configurado — alerta de tentativa de reconexão para ${to} (loja ${rawShopName})`);
     return;
   }
 
@@ -130,7 +144,7 @@ export async function sendShopReconnectAttemptEmail(
     body: JSON.stringify({
       from: process.env.RESEND_FROM_EMAIL || 'Lucrei <onboarding@resend.dev>',
       to,
-      subject: `Tentativa de conectar ${shopName} em outra conta`,
+      subject: `Tentativa de conectar ${rawShopName} em outra conta`,
       html,
     }),
   });

@@ -145,6 +145,17 @@ function loginRateLimitKey(request: FastifyRequest) {
   return `${request.ip}:${email}`;
 }
 
+// Trocar senha / excluir conta conferem a senha atual - sem limite próprio,
+// quem pegasse um token de sessão (aparelho destravado, token vazado)
+// conseguia chutar a senha atual ~300x/min (só o limite geral) pra depois
+// trocá-la e tomar a conta de vez. Por conta, não só IP.
+const sensitiveAccountActionRateLimit = {
+  max: 10,
+  timeWindow: '15 minutes',
+  hook: 'preHandler' as const,
+  keyGenerator: (request: FastifyRequest) => `account-action:${request.user?.sub ?? request.ip}`,
+};
+
 type Credentials = { email: string; password: string };
 type SignupBody = { name: string; email: string; password: string; phone?: string };
 type UpdateMeBody = { name?: string; phone?: string | null };
@@ -289,6 +300,13 @@ export async function authRoutes(app: FastifyInstance) {
       const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : null;
       if (!email) {
         return reply.status(401).send({ message: 'Token da Apple sem e-mail.' });
+      }
+      // Mesmo cuidado do Google: e-mail não verificado não pode ser usado
+      // pra vincular numa conta existente. A Apple manda "true"/"false" como
+      // string (ou boolean) - só recusa quando vier explicitamente falso,
+      // pra não barrar token que não traga o campo.
+      if (payload.email_verified === false || payload.email_verified === 'false') {
+        return reply.status(401).send({ message: 'E-mail da Apple não verificado.' });
       }
 
       const appleId = payload.sub;
@@ -446,7 +464,11 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post<{ Body: ChangePasswordBody }>(
     '/auth/change-password',
-    { onRequest: [app.authenticate], schema: { body: changePasswordSchema } },
+    {
+      onRequest: [app.authenticate],
+      schema: { body: changePasswordSchema },
+      config: { rateLimit: sensitiveAccountActionRateLimit },
+    },
     async (request, reply) => {
       const user = await prisma.user.findUnique({ where: { id: request.user.sub } });
       if (!user) {
@@ -478,7 +500,11 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.delete<{ Body: DeleteAccountBody }>(
     '/auth/me',
-    { onRequest: [app.authenticate], schema: { body: deleteAccountSchema } },
+    {
+      onRequest: [app.authenticate],
+      schema: { body: deleteAccountSchema },
+      config: { rateLimit: sensitiveAccountActionRateLimit },
+    },
     async (request, reply) => {
       const user = await prisma.user.findUnique({ where: { id: request.user.sub } });
       if (!user) {

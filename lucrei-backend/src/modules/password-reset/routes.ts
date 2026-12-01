@@ -7,6 +7,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { sendPasswordResetEmail } from '../../lib/email';
 import { prisma } from '../../lib/prisma';
+import { buildResetLink } from './reset-link';
 
 const RESET_PAGE_HTML = readFileSync(path.join(__dirname, '..', '..', '..', 'pages', 'redefinir-senha.html'), 'utf-8');
 
@@ -70,8 +71,13 @@ export async function passwordResetRoutes(app: FastifyInstance) {
           },
         });
 
-        const resetLink = `${request.protocol}://${request.headers.host}/redefinir-senha?token=${rawToken}`;
-        await sendPasswordResetEmail(app, user.email, resetLink);
+        // Host da requisição só entra se for um domínio conhecido (ver
+        // reset-link.ts) - antes um Host falso desviava o link pro atacante.
+        const resetLink = buildResetLink(request.headers.host, rawToken);
+        // Sem await: esperar o envio só quando a conta existe deixava a
+        // resposta mais lenta nesse caso - dava pra descobrir quais e-mails
+        // têm conta medindo o tempo de resposta.
+        sendPasswordResetEmail(app, user.email, resetLink).catch((err) => app.log.error(err));
       }
 
       return reply.send({ ok: true });

@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { encrypt } from '../../lib/crypto';
 import { sendShopReconnectAttemptEmail } from '../../lib/email';
+import { safeOAuthReturnUrl } from '../../lib/oauth-return-url';
 import { prisma } from '../../lib/prisma';
 import { exchangeCodeForToken, getAuthorizationUrl, getAuthorizedShops, toExpiryDate } from '../../tiktokshop-client';
 import { runShopSync } from '../sync/tiktokshop-service';
@@ -51,7 +52,8 @@ export async function tiktokshopRoutes(app: FastifyInstance) {
         }
       }
 
-      const returnUrl = request.query.returnUrl || DEFAULT_RETURN_URL;
+      // Só destinos do próprio app - ver lib/oauth-return-url.ts.
+      const returnUrl = safeOAuthReturnUrl(request.query.returnUrl, DEFAULT_RETURN_URL);
       const state = app.jwt.sign({ sub: request.user.sub, returnUrl }, { expiresIn: '30m' });
       const url = getAuthorizationUrl(state);
       return { url };
@@ -72,7 +74,8 @@ export async function tiktokshopRoutes(app: FastifyInstance) {
     try {
       const payload = app.jwt.verify<{ sub: string; returnUrl: string }>(state);
       userId = payload.sub;
-      returnUrl = payload.returnUrl || DEFAULT_RETURN_URL;
+      // Conferido de novo aqui: cobre states emitidos antes dessa validação.
+      returnUrl = safeOAuthReturnUrl(payload.returnUrl, DEFAULT_RETURN_URL);
     } catch {
       return reply.redirect(`${DEFAULT_RETURN_URL}?status=error&reason=invalid_state`);
     }

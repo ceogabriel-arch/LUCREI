@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { prismaMock, deactivatePaymentLinkMock, getSubscriptionByPaymentLinkIdMock } = vi.hoisted(() => ({
   prismaMock: {
     subscription: { findMany: vi.fn(), update: vi.fn() },
+    hypercashUpgradeCharge: { findMany: vi.fn(), updateMany: vi.fn() },
   },
   deactivatePaymentLinkMock: vi.fn(),
   getSubscriptionByPaymentLinkIdMock: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock('../hypercash-client', () => ({
   getSubscriptionByPaymentLinkId: getSubscriptionByPaymentLinkIdMock,
 }));
 
-import { expireStaleCheckouts, isCheckoutStale, PENDING_CHECKOUT_EXPIRY_HOURS } from './hypercash-expiry-watchdog';
+import { expireStaleCheckouts, expireStaleUpgradeCharges, isCheckoutStale, PENDING_CHECKOUT_EXPIRY_HOURS } from './hypercash-expiry-watchdog';
 
 const NOW = new Date('2026-10-15T12:00:00Z').getTime();
 const HOUR_MS = 60 * 60 * 1000;
@@ -170,6 +171,61 @@ describe('expireStaleCheckouts', () => {
     expect(expired).toBe(0);
     expect(deactivatePaymentLinkMock).not.toHaveBeenCalled();
     expect(prismaMock.subscription.update).not.toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});
+
+describe('expireStaleUpgradeCharges', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+
+  it('só busca cobranças de upgrade pendentes com mais de 24h', async () => {
+    prismaMock.hypercashUpgradeCharge.findMany.mockResolvedValue([]);
+    await expireStaleUpgradeCharges();
+    expect(prismaMock.hypercashUpgradeCharge.findMany).toHaveBeenCalledWith({
+      where: { status: 'pending', createdAt: { lt: new Date(NOW - PENDING_CHECKOUT_EXPIRY_HOURS * HOUR_MS) } },
+    });
+    vi.useRealTimers();
+  });
+
+  it('desativa o link e marca a cobrança como cancelada', async () => {
+    prismaMock.hypercashUpgradeCharge.findMany.mockResolvedValue([{ id: 'up1', paymentLinkId: 'plink1' }]);
+    deactivatePaymentLinkMock.mockResolvedValue({ id: 'plink1', active: false });
+    prismaMock.hypercashUpgradeCharge.updateMany.mockResolvedValue({ count: 1 });
+
+    const expired = await expireStaleUpgradeCharges();
+
+    expect(expired).toBe(1);
+    expect(deactivatePaymentLinkMock).toHaveBeenCalledTimes(1);
+    expect(prismaMock.hypercashUpgradeCharge.updateMany).toHaveBeenCalledWith({
+      where: { id: 'up1', status: 'pending' },
+      data: { status: 'canceled' },
+    });
+    vi.useRealTimers();
+  });
+
+  it('desfaz o toggle se a chamada acabou reativando um link que já estava desativado', async () => {
+    prismaMock.hypercashUpgradeCharge.findMany.mockResolvedValue([{ id: 'up1', paymentLinkId: 'plink1' }]);
+    deactivatePaymentLinkMock.mockResolvedValueOnce({ id: 'plink1', active: true }).mockResolvedValueOnce({ id: 'plink1', active: false });
+    prismaMock.hypercashUpgradeCharge.updateMany.mockResolvedValue({ count: 1 });
+
+    await expireStaleUpgradeCharges();
+
+    expect(deactivatePaymentLinkMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('não marca como cancelada se não conseguiu desativar o link (tenta na próxima rodada)', async () => {
+    prismaMock.hypercashUpgradeCharge.findMany.mockResolvedValue([{ id: 'up1', paymentLinkId: 'plink1' }]);
+    deactivatePaymentLinkMock.mockRejectedValue(new Error('erro da HyperCash'));
+
+    const expired = await expireStaleUpgradeCharges();
+
+    expect(expired).toBe(0);
+    expect(prismaMock.hypercashUpgradeCharge.updateMany).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 });
