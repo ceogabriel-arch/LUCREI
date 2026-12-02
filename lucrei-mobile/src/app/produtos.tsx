@@ -24,7 +24,6 @@ import { Reveal } from '@/components/reveal';
 import { Screen } from '@/components/screen';
 import { ShopPicker } from '@/components/shop-picker';
 import { StoreSettingsCard } from '@/components/store-settings-card';
-import { UsageBar } from '@/components/usage-bar';
 import {
   ApiError,
   getOrphanProducts,
@@ -849,7 +848,10 @@ export default function ProdutosScreen() {
       </Reveal>
       {activeShops.length > 1 && <ShopPicker />}
       <PastDueBanner />
-      {usage && <UsageBar usage={usage} />}
+      {/* Sem a barra "Vendas do mês" aqui (pedido do Filipe, 01/12/2026) -
+          ela continua na Início/Pedidos/Relatórios. `usage` segue sendo buscado: é ele
+          que esconde os valores quando o limite do plano estoura
+          (isOverLimit). */}
 
       {ready && (
         <>
