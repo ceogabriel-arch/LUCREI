@@ -438,7 +438,7 @@ function PhoneField() {
     const result = await updatePhone(clearing ? null : normalized);
     setSaving(false);
     if (result.ok) {
-      show({ title: 'WhatsApp atualizado', message: 'Seu número foi salvo com sucesso.', tone: 'success' });
+      show({ title: 'Telefone atualizado', message: 'Seu número foi salvo com sucesso.', tone: 'success' });
     } else {
       show({ title: 'Não foi possível salvar', message: result.message, tone: 'error' });
     }
@@ -447,7 +447,7 @@ function PhoneField() {
   return (
     <View>
       <ToastBanner toast={toast} opacity={opacity} />
-      <Text className={FIELD_LABEL_CLASS}>{PHONE_REQUIRED ? 'WhatsApp' : 'WhatsApp (opcional)'}</Text>
+      <Text className={FIELD_LABEL_CLASS}>{PHONE_REQUIRED ? 'Telefone' : 'Telefone (opcional)'}</Text>
       <View className="flex-row items-center gap-2">
         <TextInput
           value={phone}
@@ -875,8 +875,8 @@ export default function ConfiguracoesScreen() {
           <GlassCard className="mt-3">
             <MenuRow icon="person-outline" label="Alterar nome" onPress={() => setOpenMenu('name')} />
             <MenuRow
-              icon="logo-whatsapp"
-              label="WhatsApp"
+              icon="call-outline"
+              label="Telefone"
               value={user?.phone ? formatPhone(user.phone) : PHONE_REQUIRED ? undefined : 'Opcional'}
               onPress={() => setOpenMenu('phone')}
             />
@@ -934,7 +934,7 @@ export default function ConfiguracoesScreen() {
         <NameField />
       </SettingsModal>
 
-      <SettingsModal title="WhatsApp" visible={openMenu === 'phone'} onClose={() => setOpenMenu(null)}>
+      <SettingsModal title="Telefone" visible={openMenu === 'phone'} onClose={() => setOpenMenu(null)}>
         <PhoneField />
       </SettingsModal>
 

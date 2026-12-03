@@ -3,7 +3,7 @@
 // fixo começando com 2-5) = 13 ou 12 dígitos. Mesma regra espelhada no app
 // em lucrei-mobile/src/lib/phone.ts - mudar um, mudar o outro.
 
-export const PHONE_INVALID_MESSAGE = 'WhatsApp inválido. Use DDD + número, ex: (11) 98765-4321.';
+export const PHONE_INVALID_MESSAGE = 'Telefone inválido. Use DDD + número, ex: (11) 98765-4321.';
 
 /**
  * Normaliza qualquer formato digitado ("(11) 96857-5255", "11968575255",

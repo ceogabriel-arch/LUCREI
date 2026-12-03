@@ -92,7 +92,7 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
             {PHONE_REQUIRED ? (
               <>
                 <TextField
-                  label="WhatsApp"
+                  label="Telefone"
                   placeholder={PHONE_PLACEHOLDER}
                   keyboardType="phone-pad"
                   autoComplete="tel"
@@ -103,7 +103,7 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
                 />
                 {phoneTouched && !normalizedPhone ? (
                   <Text className="-mt-2 mb-4 text-xs text-lucrei-danger">
-                    {phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu WhatsApp.'}
+                    {phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu telefone.'}
                   </Text>
                 ) : null}
               </>

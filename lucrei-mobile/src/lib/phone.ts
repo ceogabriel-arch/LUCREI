@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 export const PHONE_REQUIRED = Platform.OS !== 'ios';
 
 export const PHONE_PLACEHOLDER = '(11) 98765-4321';
-export const PHONE_INVALID_MESSAGE = 'WhatsApp inválido. Use DDD + número, ex: (11) 98765-4321.';
+export const PHONE_INVALID_MESSAGE = 'Telefone inválido. Use DDD + número, ex: (11) 98765-4321.';
 
 /**
  * Mesma regra de lucrei-backend/src/lib/phone.ts (mudar um, mudar o outro):

@@ -446,7 +446,7 @@ export default function AdminScreen() {
                         {u.name ?? '(sem nome)'} · {u.subscriptionStatus} · {u.planName ?? 'sem plano'} · {u.shopsCount} loja(s)
                       </Text>
                       <Text className="mt-1 text-xs text-lucrei-textMuted" selectable>
-                        WhatsApp: {u.phone ? formatPhone(u.phone) : '—'}
+                        Telefone: {u.phone ? formatPhone(u.phone) : '—'}
                       </Text>
                       <PlanExpiryLine user={u} />
                       <Text className="mt-1 text-[11px] text-lucrei-textMuted">

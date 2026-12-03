@@ -60,7 +60,7 @@ function PhoneRequiredDialog() {
     if (!result.ok) setError(result.message);
   }
 
-  const fieldError = touched && !normalized ? (phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu WhatsApp.') : null;
+  const fieldError = touched && !normalized ? (phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu telefone.') : null;
 
   return (
     <View style={fullscreenOverlayStyle} className={`${modal.overlayClassName} ${modal.overlayBgClassName}`}>
@@ -75,12 +75,12 @@ function PhoneRequiredDialog() {
             <View
               className="h-12 w-12 items-center justify-center rounded-full"
               style={{ backgroundColor: `${Colors.gold}1F` }}>
-              <Ionicons name="logo-whatsapp" size={22} color={Colors.gold} />
+              <Ionicons name="call-outline" size={22} color={Colors.gold} />
             </View>
-            <Text className="mb-5 mt-4 font-display text-xl font-bold text-lucrei-text">Informe seu WhatsApp</Text>
+            <Text className="mb-5 mt-4 font-display text-xl font-bold text-lucrei-text">Informe seu telefone</Text>
 
             <TextField
-              label="WhatsApp"
+              label="Telefone"
               placeholder={PHONE_PLACEHOLDER}
               keyboardType="phone-pad"
               autoComplete="tel"
