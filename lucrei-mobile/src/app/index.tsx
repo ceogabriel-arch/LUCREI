@@ -293,10 +293,19 @@ export default function InicioScreen() {
     await refreshShops();
   }
 
+  // O 1º foco acontece junto com a montagem, quando os efeitos de carga lá
+  // embaixo já estão buscando tudo - disparar o sinal de refresh aí fazia a
+  // tela inteira ser buscada duas vezes seguidas ao abrir (visto nos logs de
+  // produção). Só a partir do 2º foco (voltar pra Início) o sinal é útil.
+  const focusedOnceRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
       refreshShops();
       refreshUser();
+      if (!focusedOnceRef.current) {
+        focusedOnceRef.current = true;
+        return;
+      }
       // Notificação de pedido novo só atualiza o resumo sozinha quando o
       // app já estava aberto na hora que ela chegou (addNotificationReceivedListener
       // só dispara em primeiro plano, ver _layout.tsx) - reabrir o app
@@ -315,6 +324,10 @@ export default function InicioScreen() {
   const token = state.status === 'authenticated' ? state.token : null;
 
   const loadSummary = useCallback(async () => {
+    // Antes das lojas carregarem, "Todas as lojas" buscava o resumo com a
+    // lista vazia e depois de novo com as lojas - espera (o spinner já está
+    // ligado: summaryLoading começa true).
+    if (token && !shopsLoaded) return;
     // Achado ao vivo: trocar de período rápido (ou uma resposta antiga
     // simplesmente demorar mais que a nova) deixava uma busca velha
     // terminar DEPOIS da nova e sobrescrever o resultado certo com o
@@ -384,7 +397,7 @@ export default function InicioScreen() {
     } finally {
       if (!isStale()) setSummaryLoading(false);
     }
-  }, [token, selectedShop, period, viewingAll, shops]);
+  }, [token, selectedShop, period, viewingAll, shops, shopsLoaded]);
 
   useEffect(() => {
     setSummary(null);
@@ -404,6 +417,7 @@ export default function InicioScreen() {
   // pra alimentar a lista suspensa (ver MissingCostList) com nome e onde
   // editar o custo de cada um.
   const loadMissingCostProducts = useCallback(async () => {
+    if (token && !shopsLoaded) return;
     if (!token || (!viewingAll && !selectedShop)) {
       setMissingCostProducts([]);
       return;
@@ -428,7 +442,7 @@ export default function InicioScreen() {
     } catch {
       setMissingCostProducts([]);
     }
-  }, [token, selectedShop, period, viewingAll, shops]);
+  }, [token, selectedShop, period, viewingAll, shops, shopsLoaded]);
 
   useEffect(() => {
     loadMissingCostProducts();
@@ -443,6 +457,7 @@ export default function InicioScreen() {
   // depende dele. Não é filtrada por período (Hoje/7 dias/30 dias): é
   // sempre "quanto tem em aberto agora", igual o contador em si.
   const loadForecast = useCallback(async () => {
+    if (token && !shopsLoaded) return;
     if (!token || (!viewingAll && !selectedShop)) {
       setForecast(null);
       return;
@@ -453,7 +468,7 @@ export default function InicioScreen() {
     } catch {
       setForecast(null);
     }
-  }, [token, selectedShop, viewingAll]);
+  }, [token, selectedShop, viewingAll, shopsLoaded]);
 
   useEffect(() => {
     loadForecast();
@@ -602,10 +617,13 @@ export default function InicioScreen() {
       setLifetimeProfit(null);
       return;
     }
+    // Mesmo motivo do loadSummary: sem isso buscava uma vez com 0 lojas e de
+    // novo assim que a lista chegava.
+    if (token && !shopsLoaded) return;
     getCombinedSummary(state.token, 'all')
       .then((s) => setLifetimeProfit(s.profit))
       .catch(() => setLifetimeProfit(null));
-  }, [state.status, token, shops.length]);
+  }, [state.status, token, shops.length, shopsLoaded]);
 
   // Só loja ATIVA conta - com uma loja só desconectada, "hasShop" contando
   // qualquer status fazia esse trecho achar que tinha loja de verdade

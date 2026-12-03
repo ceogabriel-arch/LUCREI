@@ -1,4 +1,4 @@
-import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 import { getShops, type Shop } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -42,7 +42,12 @@ export function SelectedShopProvider({ children }: PropsWithChildren) {
     if (!token) return;
     try {
       const { shops } = await getShops(token);
-      setShops(shops);
+      // Mesmo conteúdo = mantém o MESMO array. A Início (e outras telas)
+      // recarregam resumo/produtos/previsão sempre que "shops"/"selectedShop"
+      // mudam de referência - e o refresh roda a cada foco da Início, quase
+      // sempre devolvendo exatamente as mesmas lojas. Sem isso, cada volta
+      // pra Início rebuscava tudo de novo à toa (visto nos logs de produção).
+      setShops((prev) => (JSON.stringify(prev) === JSON.stringify(shops) ? prev : shops));
       // Só considera loja ATIVA pra manter selecionada/escolher automático -
       // sem isso, uma loja desconectada (ex: reconexão que falhou) continuava
       // "selecionada" e a Início mostrava o nome dela como se estivesse
@@ -93,8 +98,13 @@ export function SelectedShopProvider({ children }: PropsWithChildren) {
 
   // Mesmo raciocínio do refresh() acima - selectedShop nunca aponta pra uma
   // loja desconectada, mesmo que o id persistido/o primeiro da lista seja um.
-  const activeShops = shops.filter((s) => s.status === 'active');
-  const selectedShop = activeShops.find((s) => s.id === selectedShopId) ?? activeShops[0] ?? null;
+  // useMemo: "selectedShop" precisa ser o mesmo objeto enquanto "shops" (já
+  // estável, ver refresh) e a escolha não mudarem - várias telas o usam como
+  // dependência de efeito de carga.
+  const selectedShop = useMemo(() => {
+    const activeShops = shops.filter((s) => s.status === 'active');
+    return activeShops.find((s) => s.id === selectedShopId) ?? activeShops[0] ?? null;
+  }, [shops, selectedShopId]);
 
   return (
     <SelectedShopContext.Provider

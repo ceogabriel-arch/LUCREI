@@ -84,7 +84,29 @@ function bearerTokenOf(headers: HeadersInit | undefined): string | null {
   return value?.startsWith('Bearer ') ? value.slice('Bearer '.length) : null;
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+// GETs idênticos (mesma rota, mesmo token) em voo ao mesmo tempo viram uma
+// requisição só. Visto nos logs de produção: abrir a Início disparava a mesma
+// lista de produtos/resumo várias vezes em paralelo (efeito de montagem +
+// foco + recarga da lista de lojas), cada uma pagando a ida e volta até o
+// servidor. Só junta chamadas SIMULTÂNEAS - assim que a resposta chega, a
+// próxima chamada busca de novo (nada de cache velho). Quem recebe a resposta
+// compartilhada não pode alterá-la no lugar (nenhuma tela faz isso hoje).
+const inFlightGets = new Map<string, Promise<unknown>>();
+
+function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' || options.body != null) return doRequest<T>(path, options);
+  const key = `${bearerTokenOf(options.headers) ?? ''} ${path}`;
+  const existing = inFlightGets.get(key);
+  if (existing) return existing as Promise<T>;
+  const promise = doRequest<T>(path, options).finally(() => {
+    if (inFlightGets.get(key) === promise) inFlightGets.delete(key);
+  });
+  inFlightGets.set(key, promise);
+  return promise;
+}
+
+async function doRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (!API_URL) {
     throw new ApiError('Servidor não configurado (EXPO_PUBLIC_API_URL ausente).');
   }
