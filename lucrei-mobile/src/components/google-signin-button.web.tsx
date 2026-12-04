@@ -101,6 +101,11 @@ export function GoogleSignInButton({
     if (!ready || !containerRef.current) return;
     const node = containerRef.current as unknown as HTMLElement;
     node.innerHTML = '';
+    // Largura do botão = largura disponível (o Google aceita no máximo 400),
+    // a mesma que o botão "Continuar com a Apple" logo abaixo ocupa (ver
+    // apple-signin-button.tsx, maxWidth 400) - antes ficava fixo em 360 e
+    // os dois botões apareciam com larguras diferentes.
+    const width = Math.max(200, Math.min(400, Math.floor(node.getBoundingClientRect().width) || 360));
     window.google!.accounts.id.renderButton(node, {
       type: 'standard',
       // O iframe do Google não dá pra estilizar por fora, e o tema
@@ -112,7 +117,7 @@ export function GoogleSignInButton({
       shape: 'rectangular',
       text: 'continue_with',
       logo_alignment: 'center',
-      width: 360,
+      width,
     });
   }, [ready]);
 

@@ -2,9 +2,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Sentry from '@sentry/react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable } from 'react-native';
+// RNText direto (não '@/components/text'): o botão da web imita a fonte do
+// botão do Google, não a da marca - ver comentário no botão.
+import { ActivityIndicator, Platform, Pressable, Text as RNText } from 'react-native';
 
-import { Text } from '@/components/text';
 import { signInWithAppleWeb } from '@/lib/apple-web-auth';
 import { useAppTheme } from '@/lib/theme';
 
@@ -20,7 +21,7 @@ export function AppleSignInButton({
   onCredential: (identityToken: string, fullName: string | undefined) => void;
   onError: (message: string) => void;
 }) {
-  const { scheme, colors: Colors } = useAppTheme();
+  const { scheme } = useAppTheme();
   const [submitting, setSubmitting] = useState(false);
   const [available, setAvailable] = useState(Platform.OS === 'web');
 
@@ -98,28 +99,49 @@ export function AppleSignInButton({
     );
   }
 
+  // Web: cópia do botão do Google logo acima (iframe do próprio Google, ver
+  // google-signin-button.web.tsx - tema "outline", 40 de altura, cantos 4,
+  // borda cinza clara, fonte do Google). Aquele não dá pra estilizar por fora,
+  // então é este que imita ele - reportado ao vivo que um branco e outro
+  // escuro arredondado, com larguras diferentes, ficavam esquisitos juntos.
+  // Largura: a mesma regra do Google (toda a largura disponível, até 400).
   return (
     <Pressable
       onPress={handlePressWeb}
       disabled={submitting}
-      // Na web o botão do Google é um iframe deles (ver
-      // google-signin-button.web.tsx), com altura fixa menor que o padding
-      // padrão daqui - reportado ao vivo como "ficou com altura muito
-      // grande" comparado ao do Google. Padding menor só na web pra ficar
-      // visualmente parecido; mobile mantém o alvo de toque maior de
-      // propósito.
-      className="mt-3 flex-row items-center justify-center gap-2 rounded-2xl border py-2.5"
+      accessibilityRole="button"
+      accessibilityLabel="Continuar com a Apple"
       style={{
+        marginTop: 10,
+        alignSelf: 'center',
+        width: '100%',
+        maxWidth: 400,
+        height: 40,
+        borderRadius: 4,
+        borderWidth: 1,
+        borderColor: '#DADCE0',
+        backgroundColor: '#FFFFFF',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
         opacity: submitting ? 0.6 : 1,
-        backgroundColor: `${Colors.surfaceAlt}CC`,
-        borderColor: `${Colors.text}24`,
       }}>
       {submitting ? (
-        <ActivityIndicator color={Colors.text} />
+        <ActivityIndicator color="#3C4043" />
       ) : (
         <>
-          <Ionicons name="logo-apple" size={20} color={Colors.text} />
-          <Text className="text-base font-semibold text-lucrei-text">Continuar com Apple</Text>
+          <Ionicons name="logo-apple" size={18} color="#000000" />
+          <RNText
+            style={{
+              color: '#3C4043',
+              fontSize: 14,
+              fontWeight: '500',
+              letterSpacing: 0.25,
+              fontFamily: '"Google Sans", Roboto, Arial, sans-serif',
+            }}>
+            Continuar com a Apple
+          </RNText>
         </>
       )}
     </Pressable>
