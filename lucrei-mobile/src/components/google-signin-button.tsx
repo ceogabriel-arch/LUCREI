@@ -1,11 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Sentry from '@sentry/react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable } from 'react-native';
+// RNText direto de propósito (não '@/components/text'): ver comentário no botão.
+import { ActivityIndicator, Pressable, Text as RNText } from 'react-native';
 
-import { Text } from '@/components/text';
 import { signInWithGoogle } from '@/lib/google-auth';
-import { useColors } from '@/lib/theme';
+import { useAppTheme } from '@/lib/theme';
 
 export function GoogleSignInButton({
   onIdToken,
@@ -14,7 +14,7 @@ export function GoogleSignInButton({
   onIdToken: (idToken: string) => void;
   onError: (message: string) => void;
 }) {
-  const Colors = useColors();
+  const { scheme } = useAppTheme();
   const [submitting, setSubmitting] = useState(false);
 
   async function handlePress() {
@@ -31,26 +31,41 @@ export function GoogleSignInButton({
     }
   }
 
+  // Mesmo visual do botão oficial da Apple logo abaixo (apple-signin-button:
+  // AppleAuthenticationButton, branco no tema escuro / preto no claro, 52 de
+  // altura, cantos 16) - reportado ao vivo que os dois lado a lado, um escuro
+  // translúcido e outro branco de altura diferente, ficavam esquisitos. O da
+  // Apple não pode mudar (a revisão exige o botão oficial deles), então é este
+  // que copia o dele. Fonte do sistema (não a da marca) pelo mesmo motivo: o
+  // texto do botão da Apple é sempre na fonte do sistema.
+  const filled = scheme === 'dark' ? '#FFFFFF' : '#000000';
+  const ink = scheme === 'dark' ? '#000000' : '#FFFFFF';
+
   return (
     <Pressable
       onPress={handlePress}
       disabled={submitting}
-      className="mt-5 flex-row items-center justify-center gap-2.5 rounded-2xl border py-4"
-      // backgroundColor explícito (não só a classe bg-lucrei-surface) - na
-      // web esse Pressable renderiza como <button>, e o navegador às vezes
-      // aplica o fundo padrão do sistema por cima da cor do tema (relatado
-      // ao vivo: botão aparecia branco mesmo com o resto da tela escuro).
+      accessibilityRole="button"
+      accessibilityLabel="Continuar com Google"
       style={{
+        marginTop: 20,
+        height: 52,
+        borderRadius: 16,
+        backgroundColor: filled,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 8,
         opacity: submitting ? 0.6 : 1,
-        backgroundColor: `${Colors.surfaceAlt}CC`,
-        borderColor: `${Colors.text}24`,
       }}>
       {submitting ? (
-        <ActivityIndicator color={Colors.text} />
+        <ActivityIndicator color={ink} />
       ) : (
         <>
-          <Ionicons name="logo-google" size={18} color={Colors.text} />
-          <Text className="text-base font-semibold text-lucrei-text">Continuar com Google</Text>
+          <Ionicons name="logo-google" size={18} color={ink} />
+          <RNText style={{ color: ink, fontSize: 19, fontWeight: '500', letterSpacing: -0.2 }}>
+            Continuar com Google
+          </RNText>
         </>
       )}
     </Pressable>
