@@ -27,7 +27,8 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
   const Colors = useColors();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  // Só na web/Android - no iOS o campo nem aparece (ver PHONE_REQUIRED).
+  // Obrigatório na web/Android; no iOS aparece como opcional (ver
+  // PHONE_REQUIRED - a Apple recusa app que exige telefone pra criar conta).
   const [phone, setPhone] = useState('');
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [password, setPassword] = useState('');
@@ -37,8 +38,10 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
 
   const isDesktop = useIsDesktopWeb();
   const passwordsMatch = password.length > 0 && password === confirmPassword;
-  const normalizedPhone = PHONE_REQUIRED ? normalizePhone(phone) : null;
-  const phoneOk = !PHONE_REQUIRED || normalizedPhone !== null;
+  const normalizedPhone = normalizePhone(phone);
+  // Opcional (iOS): vazio pode, mas se a pessoa digitou tem que ser válido -
+  // senão o backend recusaria o cadastro inteiro por causa de um campo opcional.
+  const phoneOk = normalizedPhone !== null || (!PHONE_REQUIRED && phone.length === 0);
   const canSubmit = name.length > 0 && email.length > 0 && phoneOk && passwordsMatch;
 
   async function handleSubmit() {
@@ -89,24 +92,20 @@ export function SignupScreen({ onNavigateToLogin }: SignupScreenProps) {
               value={email}
               onChangeText={setEmail}
             />
-            {PHONE_REQUIRED ? (
-              <>
-                <TextField
-                  label="Telefone"
-                  placeholder={PHONE_PLACEHOLDER}
-                  keyboardType="phone-pad"
-                  autoComplete="tel"
-                  textContentType="telephoneNumber"
-                  value={phone}
-                  onChangeText={(text) => setPhone(maskPhoneInput(text))}
-                  onBlur={() => setPhoneTouched(true)}
-                />
-                {phoneTouched && !normalizedPhone ? (
-                  <Text className="-mt-2 mb-4 text-xs text-lucrei-danger">
-                    {phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu telefone.'}
-                  </Text>
-                ) : null}
-              </>
+            <TextField
+              label={PHONE_REQUIRED ? 'Telefone' : 'Telefone (opcional)'}
+              placeholder={PHONE_PLACEHOLDER}
+              keyboardType="phone-pad"
+              autoComplete="tel"
+              textContentType="telephoneNumber"
+              value={phone}
+              onChangeText={(text) => setPhone(maskPhoneInput(text))}
+              onBlur={() => setPhoneTouched(true)}
+            />
+            {phoneTouched && !phoneOk ? (
+              <Text className="-mt-2 mb-4 text-xs text-lucrei-danger">
+                {phone.length > 0 ? PHONE_INVALID_MESSAGE : 'Informe seu telefone.'}
+              </Text>
             ) : null}
             <PasswordField
               label="Senha"

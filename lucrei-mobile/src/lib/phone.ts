@@ -1,8 +1,8 @@
 import { Platform } from 'react-native';
 
-// WhatsApp obrigatório só na web e no Android. No iOS não: a Apple recusa app
-// que exige telefone pra criar conta (guideline 5.1.1), e lá o pagamento é
-// pela própria Apple. O backend aceita conta sem telefone em qualquer caso.
+// Telefone obrigatório só na web e no Android. No iOS o campo aparece no
+// cadastro como opcional: a Apple recusa app que exige telefone pra criar
+// conta (guideline 5.1.1). O backend aceita conta sem telefone em qualquer caso.
 export const PHONE_REQUIRED = Platform.OS !== 'ios';
 
 export const PHONE_PLACEHOLDER = '(11) 98765-4321';
