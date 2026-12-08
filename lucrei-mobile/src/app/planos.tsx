@@ -124,6 +124,15 @@ function PlanCard({
   // ativos aqui também - só trava quando já é pagamento de verdade
   // (active/past_due) no plano atual, que aí não tem o que fazer.
   const isCurrentAndTrialing = isCurrent && user?.subscriptionStatus === 'trialing';
+  // Pagamento em atraso no plano atual (só site/Android - no iOS quem cobra
+  // é a App Store): o botão do próprio plano vira "Pagar plano atual" e
+  // funciona. Achado ao vivo (08/12/2026): a cliente em atraso tinha clicado
+  // em "Fazer upgrade" no Pro, o único link de pagamento passou a ser o do
+  // Pro, e o card do Start ficava travado em "Plano atual" - não tinha como
+  // voltar a pagar o próprio plano. O backend (/plans/select) já cuida do
+  // resto: mesmo plano reaproveita o link; com troca pendente pra outro
+  // plano, cancela ela e gera o link do plano atual.
+  const isCurrentAndPastDue = isCurrent && user?.subscriptionStatus === 'past_due' && Platform.OS !== 'ios';
 
   // No iOS toda assinatura é uma compra da App Store (guideline 3.1.1), e o
   // único teste grátis que existe ali é a oferta introdutória da Apple -
@@ -151,6 +160,8 @@ function PlanCard({
               : 'Assinar agora'
     : isCurrentAndTrialing
       ? 'Pagar agora e sair do teste grátis'
+      : isCurrentAndPastDue
+        ? 'Pagar plano atual'
       : isCurrent
         ? 'Plano atual'
         : user?.plan?.key === plan.key
@@ -426,7 +437,7 @@ function PlanCard({
           <Button
             label={actionLabel}
             onPress={handlePressSubscribe}
-            disabled={(isCurrent && !isCurrentAndTrialing) || busy}
+            disabled={(isCurrent && !isCurrentAndTrialing && !isCurrentAndPastDue) || busy}
             loading={busy}
             size="lg">
             <Text className="shrink text-center text-[15px] font-bold leading-5" style={{ color: Colors.onGold }}>
